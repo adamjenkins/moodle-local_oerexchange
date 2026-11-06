@@ -153,7 +153,8 @@ final class publish_resource_test extends \advanced_testcase {
             'local/oerexchange:share',
             CAP_PROHIBIT,
             (int) $CFG->defaultuserroleid,
-            \context_system::instance()->id
+            \context_system::instance()->id,
+            true
         );
         accesslib_clear_all_caches_for_unit_testing();
 
@@ -161,7 +162,7 @@ final class publish_resource_test extends \advanced_testcase {
             publish_resource::execute($siteid, $draftitemid, 'course', 'My course', '', '', '', 'cc-4.0');
             $this->fail('A user without the capability published a resource');
         } catch (\required_capability_exception $e) {
-            $this->assertStringContainsString('local/oerexchange:share', $e->debuginfo . $e->getMessage() . $e->a);
+            $this->assertStringContainsString(get_string('oerexchange:share', 'local_oerexchange'), $e->getMessage());
         }
         $this->assertSame(0, $DB->count_records('local_oerexchange_resources', ['creatorid' => $user->id]));
     }
