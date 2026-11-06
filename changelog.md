@@ -3,6 +3,25 @@
 All notable changes to this project are documented in this file, in
 [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [1.2.4] - 2026-11-06
+
+### Added
+
+- Capability `local/oerexchange:share`, required on the share pages and by the
+  `publish_resource` web service. Held by every signed-in user by default.
+
+### Changed
+
+- Global functions carry the plugin prefix:
+  `local_oerexchange_render_site_table()`, `local_oerexchange_print_plan()`.
+- Co-author and curator identifiers, allowlist branch names and rollover names
+  use narrower input types.
+
+### Fixed
+
+- Added the missing `cachedef_sandboxbundlestamp` string.
+- Temporary directories follow `$CFG->directorypermissions` instead of 0777.
+
 ## [1.2.3] - 2026-10-29
 
 ### Security
