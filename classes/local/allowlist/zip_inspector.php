@@ -201,9 +201,11 @@ final class zip_inspector {
      * @return string
      */
     private function subdirectory(string $workdir, string $name): string {
+        global $CFG;
+
         $path = rtrim($workdir, '/') . '/' . $name;
         remove_dir($path);
-        mkdir($path, 0777, true);
+        mkdir($path, $CFG->directorypermissions, true);
 
         return $path;
     }

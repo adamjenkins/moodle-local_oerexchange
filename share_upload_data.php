@@ -45,6 +45,8 @@ if (isguestuser()) {
     redirect(get_login_url());
 }
 
+require_capability('local/oerexchange:share', context_system::instance());
+
 // Optional "replace the file of an existing resource" mode — the mirror of
 // share_upload_mbz.php's, keeping the data-file validation (extension
 // allowlist + finfo MIME sniff) in one place. See that file's comment.

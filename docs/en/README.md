@@ -84,6 +84,9 @@ OER Exchange** to configure:
   Setting up that deployment is a server-administration task, not covered
   here — see the platform's `oer-sandbox` deployment kit documentation.
 
+`local/oerexchange:share` controls who can share and replace resources. Every
+signed-in user holds it by default; remove it from a role to restrict sharing.
+
 Capabilities `local/oerexchange:moderate` and `local/oerexchange:managesites`
 control who can moderate reports/failed parses and who can approve client
 sites / curate the plugin allowlist — both are granted to the **Manager**

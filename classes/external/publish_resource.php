@@ -96,6 +96,7 @@ class publish_resource extends external_api {
             'resourceid' => $resourceid, 'forkedfromid' => $forkedfromid,
         ]);
         self::validate_context(\context_system::instance());
+        require_capability('local/oerexchange:share', \context_system::instance());
 
         if (!in_array($params['type'], ['course', 'activity'], true)) {
             throw new \moodle_exception('error_invalidresourcetype', 'local_oerexchange');

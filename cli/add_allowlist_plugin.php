@@ -119,7 +119,7 @@ $walker = new dependency_walker(
 $ingestor = new ingestor();
 $plan = $ingestor->preview($walker->walk($meta, $workdir));
 
-print_plan($plan);
+local_oerexchange_print_plan($plan);
 
 if ($options['dry-run']) {
     cli_writeln('');
@@ -146,7 +146,7 @@ cli_writeln(sprintf(
  *
  * @param ingest_plan $plan
  */
-function print_plan(ingest_plan $plan): void {
+function local_oerexchange_print_plan(ingest_plan $plan): void {
     cli_writeln('');
     cli_writeln(str_pad('PLUGIN', 32) . str_pad('BRANCHES', 14) . 'WHAT WILL HAPPEN');
     cli_writeln(str_repeat('-', 78));

@@ -44,6 +44,8 @@ if (isguestuser()) {
     redirect(get_login_url());
 }
 
+require_capability('local/oerexchange:share', context_system::instance());
+
 // Optional "replace the file of an existing resource" mode, linked from
 // resource.php's owner card. Sharing the page keeps the .mbz validation and
 // draft-area handling in ONE place rather than growing a fourth upload

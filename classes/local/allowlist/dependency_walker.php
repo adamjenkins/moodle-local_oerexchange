@@ -156,6 +156,8 @@ final class dependency_walker {
      * @return plugin_meta|null
      */
     private function fetch(string $component, string $workdir, ?array &$problem): ?plugin_meta {
+        global $CFG;
+
         $problem = [];
 
         // Ask the directory for a release matching the newest branch this
@@ -172,7 +174,7 @@ final class dependency_walker {
         }
 
         if (!is_dir($workdir)) {
-            mkdir($workdir, 0777, true);
+            mkdir($workdir, $CFG->directorypermissions, true);
         }
 
         try {

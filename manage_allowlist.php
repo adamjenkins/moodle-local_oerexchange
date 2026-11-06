@@ -93,7 +93,8 @@ $brancheditor = new branch_editor();
 // reviewed that ZIP, and "also offer it on 5.0" must not quietly swap it.
 $addbranchfor = optional_param('addbranchfor', '', PARAM_COMPONENT);
 if ($addbranchfor !== '' && confirm_sesskey()) {
-    $branch = optional_param('addbranch', '', PARAM_RAW_TRIMMED);
+    // PARAM_NOTAGS, not PARAM_ALPHANUMEXT: a branch label is '5.2', and that type drops the dot.
+    $branch = optional_param('addbranch', '', PARAM_NOTAGS);
     // Passing $cansandbox rather than true: inheriting the bake flag would let
     // a user who cannot tick that box extend a baked plugin onto another branch, which
     // changes what the next bundle build ships — the thing the capability
@@ -127,8 +128,8 @@ if ($addbranchfor !== '' && confirm_sesskey()) {
 // The lookups run in an ad hoc task (task\rollover_preview), not in this
 // request: each plugin is a directory query plus a download, and doing them
 // all here left the page blank for minutes with no sign of progress.
-$rolloverfrom = optional_param('rolloverfrom', '', PARAM_RAW_TRIMMED);
-$rolloverto = optional_param('rolloverto', '', PARAM_RAW_TRIMMED);
+$rolloverfrom = optional_param('rolloverfrom', '', PARAM_NOTAGS);
+$rolloverto = optional_param('rolloverto', '', PARAM_NOTAGS);
 if ($rolloverfrom !== '' && $rolloverto !== '' && confirm_sesskey()) {
     if ($rolloverfrom === $rolloverto) {
         redirect(
@@ -248,11 +249,11 @@ if ($deleteid) {
 
 // Stage 2: the admin has seen the plan and pressed Add.
 //
-// Read as PARAM_RAW, not PARAM_INT: a named submit button submits its own
+// Read as PARAM_TEXT, not PARAM_INT: a named submit button submits its own
 // LABEL as its value ("Add these entries"), which PARAM_INT quietly cleans to
 // 0 — so the branch never fires and the confirmation silently does nothing.
 // Presence of the parameter is the signal; sesskey is what makes it safe.
-if (optional_param('confirm', '', PARAM_RAW) !== '' && confirm_sesskey()) {
+if (optional_param('confirm', '', PARAM_TEXT) !== '' && confirm_sesskey()) {
     $pending = local_oerexchange_allowlist_pending_plan();
     if ($pending === null) {
         redirect(
@@ -281,7 +282,7 @@ if (optional_param('confirm', '', PARAM_RAW) !== '' && confirm_sesskey()) {
     );
 }
 
-if (optional_param('cancel', '', PARAM_RAW) !== '' && confirm_sesskey()) {
+if (optional_param('cancel', '', PARAM_TEXT) !== '' && confirm_sesskey()) {
     local_oerexchange_allowlist_forget_plan();
     redirect($pageurl);
 }

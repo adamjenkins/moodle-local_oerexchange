@@ -53,6 +53,7 @@ $functions = [
         'methodname'  => 'execute',
         'description' => 'Publish an uploaded backup (draft area) as a new resource or version.',
         'type'        => 'write',
+        'capabilities' => 'local/oerexchange:share',
         'ajax'        => false,
     ],
     'local_oerexchange_record_import' => [

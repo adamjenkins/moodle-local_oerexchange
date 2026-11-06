@@ -117,12 +117,11 @@ $collectionurl = $collection ? collection_controller::collection_url($collection
 if ($collection && $action === 'addcurator') {
     require_sesskey();
 
-    // PARAM_RAW_TRIMMED, not PARAM_TEXT: this is matched against
-    // user.username / user.email in a parameterized query, so stripping
-    // characters out of it would only break legitimate addresses. It is
-    // echoed back s()-escaped. Same decision, same wording, as resource.php's
-    // addcoauthor branch.
-    $identifier = required_param('curatoridentifier', PARAM_RAW_TRIMMED);
+    // PARAM_NOTAGS, not PARAM_USERNAME or PARAM_EMAIL: this is either one, and
+    // PARAM_USERNAME would strip characters a legitimate address can hold ('+').
+    // It is matched in a parameterized query and echoed back s()-escaped. Same
+    // decision, same wording, as resource.php's addcoauthor branch.
+    $identifier = trim(required_param('curatoridentifier', PARAM_NOTAGS));
 
     try {
         // An invitation, not a grant: the person becomes a curator only when

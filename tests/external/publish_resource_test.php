@@ -135,6 +135,37 @@ final class publish_resource_test extends \advanced_testcase {
         $this->assertSame('pending', $resource->status);
     }
 
+    /**
+     * A linked user whose role has lost local/oerexchange:share cannot publish
+     * through the web service. The refusal must be the capability check, so
+     * every other precondition is met.
+     */
+    public function test_execute_refuses_a_user_without_the_share_capability(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+        $siteid = $this->create_site();
+        $this->create_link((int) $user->id, $siteid);
+        $draftitemid = $this->create_draft_file((int) $user->id);
+        assign_capability(
+            'local/oerexchange:share',
+            CAP_PROHIBIT,
+            (int) $CFG->defaultuserroleid,
+            \context_system::instance()->id
+        );
+        accesslib_clear_all_caches_for_unit_testing();
+
+        try {
+            publish_resource::execute($siteid, $draftitemid, 'course', 'My course', '', '', '', 'cc-4.0');
+            $this->fail('A user without the capability published a resource');
+        } catch (\required_capability_exception $e) {
+            $this->assertStringContainsString('local/oerexchange:share', $e->debuginfo . $e->getMessage() . $e->a);
+        }
+        $this->assertSame(0, $DB->count_records('local_oerexchange_resources', ['creatorid' => $user->id]));
+    }
+
     public function test_execute_rejects_an_invalid_type(): void {
         $this->resetAfterTest();
 

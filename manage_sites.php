@@ -60,7 +60,7 @@ echo $OUTPUT->header();
  * @param bool $showapprove
  * @param bool $showrevoke
  */
-function oerexchange_render_site_table(array $sites, bool $showapprove, bool $showrevoke): void {
+function local_oerexchange_render_site_table(array $sites, bool $showapprove, bool $showrevoke): void {
     global $OUTPUT;
     if (empty($sites)) {
         echo html_writer::tag('p', get_string('nositesyet', 'local_oerexchange'));
@@ -109,21 +109,21 @@ function oerexchange_render_site_table(array $sites, bool $showapprove, bool $sh
 }
 
 echo $OUTPUT->heading(get_string('pendingsites', 'local_oerexchange'), 3);
-oerexchange_render_site_table(
+local_oerexchange_render_site_table(
     array_values($DB->get_records('local_oerexchange_sites', ['status' => 'pending'], 'timecreated ASC')),
     true,
     false
 );
 
 echo $OUTPUT->heading(get_string('activesites', 'local_oerexchange'), 3);
-oerexchange_render_site_table(
+local_oerexchange_render_site_table(
     array_values($DB->get_records('local_oerexchange_sites', ['status' => 'active'], 'timemodified DESC')),
     false,
     true
 );
 
 echo $OUTPUT->heading(get_string('revokedsites', 'local_oerexchange'), 3);
-oerexchange_render_site_table(
+local_oerexchange_render_site_table(
     array_values($DB->get_records('local_oerexchange_sites', ['status' => 'revoked'], 'timemodified DESC')),
     false,
     false

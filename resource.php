@@ -312,17 +312,16 @@ if ($action === 'report' && isloggedin() && !isguestuser()) {
     }
 
     if ($action === 'addcoauthor') {
-        // PARAM_RAW_TRIMMED, not PARAM_TEXT: this is matched against
-        // user.username / user.email in a parameterized query, so stripping
-        // characters out of it would only break legitimate addresses. It is
-        // echoed back s()-escaped.
+        // PARAM_NOTAGS, not PARAM_USERNAME or PARAM_EMAIL: this is either one,
+        // and PARAM_USERNAME would strip characters a legitimate address can hold
+        // ('+'). It is matched in a parameterized query and echoed back s()-escaped.
         //
         // An add is an invitation (invitation_manager): the person becomes
         // a co-author only when they accept. The notice is the same whatever
         // the lookup found and names the identifier as typed, never the
         // account, so this form cannot be used to find out who has an
         // account or what their name is (security audit 2026-10-28, F2).
-        $identifier = required_param('coauthoridentifier', PARAM_RAW_TRIMMED);
+        $identifier = trim(required_param('coauthoridentifier', PARAM_NOTAGS));
         try {
             \local_oerexchange\local\invitation_manager::invite(
                 \local_oerexchange\local\invitation_manager::KIND_COAUTHOR,
@@ -824,17 +823,19 @@ if ($canedit) {
     // Replace the file without touching the catalogue entry. Reuses whichever
     // upload page already knows how to validate this resource's file type,
     // rather than adding another upload handler to this file.
-    $replaceurl = new moodle_url(
-        $resource->type === 'data'
-            ? '/local/oerexchange/share_upload_data.php'
-            : '/local/oerexchange/share_upload_mbz.php',
-        ['resourceid' => $id]
-    );
-    echo html_writer::link(
-        $replaceurl,
-        get_string('replacefile', 'local_oerexchange'),
-        ['class' => 'btn btn-outline-secondary btn-sm me-2']
-    );
+    if (has_capability('local/oerexchange:share', context_system::instance())) {
+        $replaceurl = new moodle_url(
+            $resource->type === 'data'
+                ? '/local/oerexchange/share_upload_data.php'
+                : '/local/oerexchange/share_upload_mbz.php',
+            ['resourceid' => $id]
+        );
+        echo html_writer::link(
+            $replaceurl,
+            get_string('replacefile', 'local_oerexchange'),
+            ['class' => 'btn btn-outline-secondary btn-sm me-2']
+        );
+    }
 
     // No Delete button while a moderator is holding this resource. Say why
     // rather than silently omitting it — a missing control reads as a broken

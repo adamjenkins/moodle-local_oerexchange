@@ -31,6 +31,8 @@ if (isguestuser()) {
     redirect(get_login_url());
 }
 
+require_capability('local/oerexchange:share', context_system::instance());
+
 $PAGE->set_url('/local/oerexchange/share_new.php');
 $PAGE->set_context(context_system::instance());
 $PAGE->set_pagelayout('standard');

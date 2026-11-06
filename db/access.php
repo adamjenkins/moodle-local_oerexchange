@@ -49,6 +49,20 @@ $capabilities = [
             'user' => CAP_ALLOW,
         ],
     ],
+    // Sharing is open to every signed-in user by default, as it was before this
+    // capability existed; a site can now take it away from a role. RISK_SPAM for
+    // the same reason as createcollection, and not RISK_XSS: an upload is only
+    // ever force-downloaded, and its title and summary are filtered on output.
+    // The guest archetype is left out on purpose: the guest account is one
+    // identity shared by every guest session.
+    'local/oerexchange:share' => [
+        'riskbitmask' => RISK_SPAM,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_SYSTEM,
+        'archetypes' => [
+            'user' => CAP_ALLOW,
+        ],
+    ],
     'local/oerexchange:moderate' => [
         'riskbitmask' => RISK_SPAM | RISK_PERSONAL,
         'captype' => 'write',

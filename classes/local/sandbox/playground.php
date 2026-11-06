@@ -551,9 +551,9 @@ foreach (\$codes as \$code) {
         foreach (\$it as \$item) {
             \$dest = \$target . '/' . \$it->getSubPathname();
             if (\$item->isDir()) {
-                @mkdir(\$dest, 0777, true);
+                @mkdir(\$dest, \$CFG->directorypermissions, true);
             } else {
-                @mkdir(dirname(\$dest), 0777, true);
+                @mkdir(dirname(\$dest), \$CFG->directorypermissions, true);
                 copy(\$item->getPathname(), \$dest);
             }
         }
