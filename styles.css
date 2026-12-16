@@ -140,3 +140,47 @@
     height: 100%;
     object-fit: cover;
 }
+
+/* The screenshot viewer (amd/src/screenshot_viewer.js): the image fitted to the screen. */
+.local-oerexchange-viewer-dialog .local-oerexchange-viewer-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+}
+
+.local-oerexchange-viewer-dialog .local-oerexchange-viewer-img {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    max-height: calc(100vh - 13rem);
+    object-fit: contain;
+    border-radius: .375rem;
+    background: var(--bs-tertiary-bg);
+}
+
+.local-oerexchange-viewer-dialog .local-oerexchange-viewer-nav {
+    flex: 0 0 auto;
+    border-radius: 50%;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+}
+
+.local-oerexchange-viewer-dialog .local-oerexchange-viewer-nav .icon {
+    margin: 0;
+}
+
+/* On a phone the image takes the whole width and the buttons sit under it. */
+@media (max-width: 575.98px) {
+    .local-oerexchange-viewer-dialog .local-oerexchange-viewer-stage {
+        flex-wrap: wrap;
+        justify-content: space-between;
+    }
+
+    .local-oerexchange-viewer-dialog .local-oerexchange-viewer-img {
+        order: -1;
+        flex: 0 0 100%;
+        object-fit: contain;
+    }
+}

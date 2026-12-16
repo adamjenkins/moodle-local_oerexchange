@@ -53,6 +53,12 @@ final class screenshots_test extends \advanced_testcase {
         $this->assertStringContainsString('alt="Screenshot 1 of Shared course"', $html);
         $this->assertStringContainsString('alt="Screenshot 3 of Shared course"', $html);
         $this->assertStringContainsString('/local_oerexchange/screenshots/' . $resource->id . '/c.png', $html);
+
+        // The hooks the viewer (amd/src/screenshot_viewer.js) reads: the list,
+        // and each link's position in page order.
+        $this->assertStringContainsString('data-region="oerexchange-screenshots"', $html);
+        $this->assertSame(1, preg_match_all('/data-index="0"/', $html));
+        $this->assertSame(1, preg_match_all('/data-index="2"/', $html));
     }
 
     public function test_an_eleventh_screenshot_is_refused_and_nothing_is_saved(): void {

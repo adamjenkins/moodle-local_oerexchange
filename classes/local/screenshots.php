@@ -150,12 +150,14 @@ class screenshots {
      *
      * Each thumbnail is a plain link to the full-size image: it works without
      * scripting, is reachable by keyboard, and its name is the image's alt text.
+     * With scripting, local_oerexchange/screenshot_viewer opens the images in a
+     * viewer instead (owner, 2026-12-17).
      *
      * @param \stdClass $resource
      * @return string HTML
      */
     public static function render(\stdClass $resource): string {
-        global $OUTPUT;
+        global $OUTPUT, $PAGE;
 
         $files = self::files((int) $resource->id);
         if (!$files) {
@@ -191,15 +193,23 @@ class screenshots {
             ]);
             $items .= \html_writer::tag(
                 'li',
-                \html_writer::link($url, $img, ['class' => 'local-oerexchange-screenshot d-block']),
+                \html_writer::link($url, $img, [
+                    'class' => 'local-oerexchange-screenshot d-block',
+                    'data-index' => $index,
+                ]),
                 ['class' => 'local-oerexchange-screenshots-item']
             );
         }
 
+        $PAGE->requires->js_call_amd('local_oerexchange/screenshot_viewer', 'init');
+
         return \html_writer::tag(
             'section',
             $OUTPUT->heading(get_string('screenshotsheading', 'local_oerexchange'), 4)
-                . \html_writer::tag('ul', $items, ['class' => 'local-oerexchange-screenshots list-unstyled']),
+                . \html_writer::tag('ul', $items, [
+                    'class' => 'local-oerexchange-screenshots list-unstyled',
+                    'data-region' => 'oerexchange-screenshots',
+                ]),
             ['class' => 'mb-4']
         );
     }
