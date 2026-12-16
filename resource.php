@@ -609,6 +609,120 @@ if ($coverfiles) {
     ]);
 }
 
+// Work out each required plugin's real trial status up front (used by both
+// the Try it warning below and the Required plugins list further down), in
+// three states rather than a boolean "in trial" — found live, 2026-07-19:
+// a plugin merely being on the allowlist only means the sandbox *attempts*
+// to install it via a fragile runtime upgrade path that does not reliably
+// complete (see playground::is_baked_in()'s docblock and
+// dev-docs/oer-platform/discoveries/2026-07-19-sandbox-thirdparty-plugin-db-install-limitation.md).
+// Only a plugin actually baked into the bundle at build time is reliable:
+// - 'bakedin'    — baked into the branch's bundle; Try it will fully work.
+// - 'attempted'  — on the allowlist but not baked in; Try it will install
+// the plugin's files but may not finish registering it.
+// - 'missing'    — not on the allowlist at all; skipped entirely.
+$pluginstatuses = [];
+$branch = $version && $version->moodleversion
+    ? \local_oerexchange\local\sandbox\playground::map_branch($version->moodleversion)
+    : null;
+foreach ($requiredplugins as $plugin) {
+    $status = 'missing';
+    if ($branch !== null) {
+        $onallowlist = (bool) $DB->record_exists('local_oerexchange_pluginallowlist', [
+            'plugintype' => $plugin['type'], 'pluginname' => $plugin['name'],
+            'moodlebranch' => $branch, 'status' => 'active',
+        ]);
+        if ($onallowlist) {
+            $status = \local_oerexchange\local\sandbox\playground::is_baked_in($plugin['type'], $plugin['name'], $branch)
+                ? 'bakedin'
+                : 'attempted';
+        }
+    }
+    $pluginstatuses[] = ['type' => $plugin['type'], 'name' => $plugin['name'], 'status' => $status];
+}
+$hasunreliableplugin = (bool) array_filter($pluginstatuses, fn($p) => $p['status'] === 'attempted');
+
+// Try it, straight after the description and the cover (owner, 2026-12-16):
+// it is what most visitors came for, so it is the first thing under what the
+// resource is, ahead of every control card and the other actions. Its notes
+// (turned off, too large, slow, plugin warning) stay with it.
+echo html_writer::start_tag('div', ['class' => 'local-oerexchange-tryit mb-4']);
+if ($sandboxenabled && $version && $resource->type !== 'data' && !empty($resource->trydisabled)) {
+    // The author has switched sandbox availability off. Say so, and show
+    // their reason if they gave one, rather than silently omitting the
+    // button — a missing button reads as a broken page.
+    $reason = trim((string) $resource->trydisabledreason);
+    echo html_writer::tag(
+        'div',
+        $reason !== ''
+            ? get_string(
+                'tryitdisabledwithreason',
+                'local_oerexchange',
+                format_string($reason, true, ['context' => context_system::instance()])
+            )
+            : get_string('tryitdisabledbyauthor', 'local_oerexchange'),
+        ['class' => 'alert alert-info py-2 px-3 mb-2']
+    );
+} else if (
+    $sandboxenabled && $version && $resource->type !== 'data'
+        && \local_oerexchange\local\size_advice::is_trial_blocked((int) $version->filesize)
+) {
+    // Over the site's hard cap for trials. Say so and say how big it is —
+    // a missing button reads as a broken page, which is the same reasoning
+    // the author opt-out branch above applies. The Download button rendered
+    // immediately below is the way through, so this text points at it.
+    echo html_writer::tag(
+        'div',
+        get_string('tryittoolarge', 'local_oerexchange', (object) [
+            'size' => \local_oerexchange\local\size_advice::format((int) $version->filesize),
+            'max' => \local_oerexchange\local\size_advice::format(
+                \local_oerexchange\local\size_advice::max_trial_bytes()
+            ),
+        ]),
+        ['class' => 'alert alert-info py-2 px-3 mb-2']
+    );
+} else if ($sandboxenabled && $version && $resource->type !== 'data') {
+    // A 'data' resource is not a Moodle backup — there is nothing to
+    // restore, so "Try it" is never offered for it (see sandbox_launch.php's
+    // matching defence-in-depth check on this same endpoint's direct URL).
+    $tryurl = new moodle_url('/local/oerexchange/sandbox_launch.php', ['id' => $resource->id]);
+    // The page's main call to action (owner, 2026-12-16: "way more prominent"):
+    // the theme's own large primary button, made bigger again by
+    // .local-oerexchange-tryit-button, with a play icon that is decorative —
+    // the label already says what it does.
+    echo html_writer::link(
+        $tryurl,
+        $OUTPUT->pix_icon('t/play', '', 'core', ['class' => 'local-oerexchange-tryit-icon'])
+            . html_writer::span(get_string('tryit', 'local_oerexchange')),
+        ['class' => 'btn btn-primary btn-lg local-oerexchange-tryit-button', 'target' => '_blank']
+    );
+    echo html_writer::tag('div', get_string('tryitloadinghint', 'local_oerexchange'), ['class' => 'small text-muted mt-2']);
+    if (\local_oerexchange\local\size_advice::is_slow_trial((int) $version->filesize)) {
+        // The whole .mbz has to reach the visitor's browser before the trial
+        // can start, and past the sandbox engine's fast-path budget that
+        // download reports no progress whatsoever. Saying so beats a button
+        // that looks broken for several minutes — and the download link
+        // beside it is the better route for a backup this size anyway.
+        echo html_writer::tag(
+            'div',
+            get_string(
+                'tryitslowwarning',
+                'local_oerexchange',
+                \local_oerexchange\local\size_advice::format((int) $version->filesize)
+            ),
+            ['class' => 'alert alert-info mt-2 mb-0 py-2 px-3 small']
+        );
+    }
+    if ($hasunreliableplugin) {
+        echo html_writer::tag(
+            'div',
+            get_string('tryitpluginwarning', 'local_oerexchange'),
+            ['class' => 'alert alert-warning mt-2 mb-0 py-2 px-3 small']
+        );
+    }
+}
+echo html_writer::end_tag('div');
+
 // Thumbnail-replacement upload, shown only to the resource's creator or a
 // moderator (same gate as the editthumbnail action handler above, now the
 // exact same shared helper — final whole-branch review finding 5) — anyone
@@ -1012,110 +1126,8 @@ if ($canedit) {
     echo html_writer::end_tag('div');
 }
 
-// Work out each required plugin's real trial status up front (used by both
-// the Try it warning below and the Required plugins list further down), in
-// three states rather than a boolean "in trial" — found live, 2026-07-19:
-// a plugin merely being on the allowlist only means the sandbox *attempts*
-// to install it via a fragile runtime upgrade path that does not reliably
-// complete (see playground::is_baked_in()'s docblock and
-// dev-docs/oer-platform/discoveries/2026-07-19-sandbox-thirdparty-plugin-db-install-limitation.md).
-// Only a plugin actually baked into the bundle at build time is reliable:
-// - 'bakedin'    — baked into the branch's bundle; Try it will fully work.
-// - 'attempted'  — on the allowlist but not baked in; Try it will install
-// the plugin's files but may not finish registering it.
-// - 'missing'    — not on the allowlist at all; skipped entirely.
-$pluginstatuses = [];
-$branch = $version && $version->moodleversion
-    ? \local_oerexchange\local\sandbox\playground::map_branch($version->moodleversion)
-    : null;
-foreach ($requiredplugins as $plugin) {
-    $status = 'missing';
-    if ($branch !== null) {
-        $onallowlist = (bool) $DB->record_exists('local_oerexchange_pluginallowlist', [
-            'plugintype' => $plugin['type'], 'pluginname' => $plugin['name'],
-            'moodlebranch' => $branch, 'status' => 'active',
-        ]);
-        if ($onallowlist) {
-            $status = \local_oerexchange\local\sandbox\playground::is_baked_in($plugin['type'], $plugin['name'], $branch)
-                ? 'bakedin'
-                : 'attempted';
-        }
-    }
-    $pluginstatuses[] = ['type' => $plugin['type'], 'name' => $plugin['name'], 'status' => $status];
-}
-$hasunreliableplugin = (bool) array_filter($pluginstatuses, fn($p) => $p['status'] === 'attempted');
-
-// Action buttons.
+// The remaining actions.
 echo html_writer::start_tag('div', ['class' => 'mb-3']);
-if ($sandboxenabled && $version && $resource->type !== 'data' && !empty($resource->trydisabled)) {
-    // The author has switched sandbox availability off. Say so, and show
-    // their reason if they gave one, rather than silently omitting the
-    // button — a missing button reads as a broken page.
-    $reason = trim((string) $resource->trydisabledreason);
-    echo html_writer::tag(
-        'div',
-        $reason !== ''
-            ? get_string(
-                'tryitdisabledwithreason',
-                'local_oerexchange',
-                format_string($reason, true, ['context' => context_system::instance()])
-            )
-            : get_string('tryitdisabledbyauthor', 'local_oerexchange'),
-        ['class' => 'alert alert-info py-2 px-3 mb-2']
-    );
-} else if (
-    $sandboxenabled && $version && $resource->type !== 'data'
-        && \local_oerexchange\local\size_advice::is_trial_blocked((int) $version->filesize)
-) {
-    // Over the site's hard cap for trials. Say so and say how big it is —
-    // a missing button reads as a broken page, which is the same reasoning
-    // the author opt-out branch above applies. The Download button rendered
-    // immediately below is the way through, so this text points at it.
-    echo html_writer::tag(
-        'div',
-        get_string('tryittoolarge', 'local_oerexchange', (object) [
-            'size' => \local_oerexchange\local\size_advice::format((int) $version->filesize),
-            'max' => \local_oerexchange\local\size_advice::format(
-                \local_oerexchange\local\size_advice::max_trial_bytes()
-            ),
-        ]),
-        ['class' => 'alert alert-info py-2 px-3 mb-2']
-    );
-} else if ($sandboxenabled && $version && $resource->type !== 'data') {
-    // A 'data' resource is not a Moodle backup — there is nothing to
-    // restore, so "Try it" is never offered for it (see sandbox_launch.php's
-    // matching defence-in-depth check on this same endpoint's direct URL).
-    $tryurl = new moodle_url('/local/oerexchange/sandbox_launch.php', ['id' => $resource->id]);
-    echo html_writer::link(
-        $tryurl,
-        get_string('tryit', 'local_oerexchange'),
-        ['class' => 'btn btn-success me-2', 'target' => '_blank']
-    );
-    echo html_writer::tag('div', get_string('tryitloadinghint', 'local_oerexchange'), ['class' => 'small text-muted d-inline']);
-    if (\local_oerexchange\local\size_advice::is_slow_trial((int) $version->filesize)) {
-        // The whole .mbz has to reach the visitor's browser before the trial
-        // can start, and past the sandbox engine's fast-path budget that
-        // download reports no progress whatsoever. Saying so beats a button
-        // that looks broken for several minutes — and the download link
-        // beside it is the better route for a backup this size anyway.
-        echo html_writer::tag(
-            'div',
-            get_string(
-                'tryitslowwarning',
-                'local_oerexchange',
-                \local_oerexchange\local\size_advice::format((int) $version->filesize)
-            ),
-            ['class' => 'alert alert-info mt-2 mb-0 py-2 px-3 small']
-        );
-    }
-    if ($hasunreliableplugin) {
-        echo html_writer::tag(
-            'div',
-            get_string('tryitpluginwarning', 'local_oerexchange'),
-            ['class' => 'alert alert-warning mt-2 mb-0 py-2 px-3 small']
-        );
-    }
-}
 // The type badge, in the admin's colour for this kind, as on the cards.
 echo html_writer::tag('p', \local_oerexchange\local\resource_type::badge($resource, ''), ['class' => 'mb-2']);
 

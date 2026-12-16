@@ -74,3 +74,40 @@
     border-left: 3px solid var(--bs-border-color);
     padding-left: .5rem;
 }
+
+/* Try it: the resource page's main call to action. Twice the body size on the
+   theme's primary button, so it follows the theme's colours; full width on a phone.
+   Two classes deep on purpose: plugin stylesheets load before the theme's, so a
+   one-class rule loses to Bootstrap's .btn-lg at equal specificity. */
+.local-oerexchange-tryit .local-oerexchange-tryit-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .6em;
+    font-size: 2rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: .75em 1.5em;
+    border-radius: .5em;
+    box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .15);
+}
+
+.local-oerexchange-tryit .local-oerexchange-tryit-button .local-oerexchange-tryit-icon {
+    font-size: 1em;
+    width: auto;
+    height: auto;
+    margin: 0;
+}
+
+.local-oerexchange-tryit .alert {
+    max-width: 48rem;
+}
+
+@media (max-width: 575.98px) {
+    .local-oerexchange-tryit .local-oerexchange-tryit-button {
+        display: flex;
+        width: 100%;
+        font-size: 1.6rem;
+        padding: .7em 1em;
+    }
+}
