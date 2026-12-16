@@ -655,5 +655,51 @@ function xmldb_local_oerexchange_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026102900, 'local', 'oerexchange');
     }
 
+    if ($oldversion < 2026121600) {
+        // Sub-plugins on the sandbox allowlist, and refreshing an entry to its
+        // newest release (owner, 2026-12-16). All four columns are nullable:
+        // existing rows predate them, and each step is re-runnable because
+        // DDL is not transactional on MariaDB.
+        $table = new xmldb_table('local_oerexchange_pluginallowlist');
+        $fields = [
+            new xmldb_field('installdir', XMLDB_TYPE_CHAR, '255', null, null, null, null, 'pluginrelease'),
+            new xmldb_field('packageinfo', XMLDB_TYPE_TEXT, null, null, null, null, null, 'installdir'),
+            new xmldb_field('origintype', XMLDB_TYPE_CHAR, '20', null, null, null, null, 'packageinfo'),
+            new xmldb_field('origin', XMLDB_TYPE_TEXT, null, null, null, null, null, 'origintype'),
+        ];
+        foreach ($fields as $field) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+
+        // Where each existing entry came from, as far as its sourceurl says,
+        // and the folder of every entry whose type this site knows. Rows
+        // already filled in are left alone, so a re-run changes nothing.
+        $rows = $DB->get_records_select(
+            'local_oerexchange_pluginallowlist',
+            'origintype IS NULL OR installdir IS NULL'
+        );
+        foreach ($rows as $row) {
+            if ($row->origintype === null) {
+                [$type, $origin] = \local_oerexchange\local\allowlist\origin::from_sourceurl(
+                    (string) $row->sourceurl,
+                    (string) $row->component
+                );
+                $DB->set_field('local_oerexchange_pluginallowlist', 'origintype', $type, ['id' => $row->id]);
+                $DB->set_field('local_oerexchange_pluginallowlist', 'origin', $origin, ['id' => $row->id]);
+            }
+            if ($row->installdir === null) {
+                $dir = \local_oerexchange\local\allowlist\install_locator::from_core()
+                    ->dir_for((string) $row->plugintype, (string) $row->pluginname);
+                if ($dir !== null) {
+                    $DB->set_field('local_oerexchange_pluginallowlist', 'installdir', $dir, ['id' => $row->id]);
+                }
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026121600, 'local', 'oerexchange');
+    }
+
     return true;
 }

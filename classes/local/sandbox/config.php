@@ -52,12 +52,17 @@ class config {
      */
     protected static function canonical($value): string {
         if (is_array($value)) {
-            $sorted = $value;
-            if (array_is_list($sorted)) {
-                sort($sorted, SORT_STRING);
-            } else {
-                ksort($sorted, SORT_STRING);
+            if (array_is_list($value)) {
+                // Each element in its canonical form first, then sorted by
+                // that form: a list of arrays (the baked plugins) has no
+                // string order of its own, and sort(SORT_STRING) compared
+                // every one as "Array", so row order leaked into the stamp.
+                $items = array_map(static fn ($v) => self::canonical($v), $value);
+                sort($items, SORT_STRING);
+                return '[' . implode(',', $items) . ']';
             }
+            $sorted = $value;
+            ksort($sorted, SORT_STRING);
             foreach ($sorted as $k => $v) {
                 $sorted[$k] = is_array($v) ? json_decode(self::canonical($v), true) : $v;
             }
@@ -135,14 +140,31 @@ class config {
         $advanced = array_merge($advanced, $catalogue);
 
         $bakeplugins = [];
-        $entries = $DB->get_records('local_oerexchange_pluginallowlist', ['bake' => 1, 'status' => 'active']);
+        $locator = \local_oerexchange\local\allowlist\install_locator::from_core();
+        $entries = $DB->get_records('local_oerexchange_pluginallowlist', ['bake' => 1, 'status' => 'active'], 'id');
         foreach ($entries as $entry) {
+            // A row written before folders were recorded falls back to core's
+            // folder for its type; a sub-plugin row of that age has none and
+            // gets no PLUGIN_DIR_ line, as before.
+            $dir = (string) ($entry->installdir ?? '') !== ''
+                ? (string) $entry->installdir
+                : (string) $locator->dir_for((string) $entry->plugintype, (string) $entry->pluginname);
             $bakeplugins[$entry->moodlebranch][] = [
                 'type' => $entry->plugintype,
                 'name' => $entry->pluginname,
                 'url' => (new \moodle_url('/local/oerexchange/allowlist_file.php', ['id' => $entry->id]))->out(false),
                 'sha256' => (string) $entry->sha256,
+                'dir' => $dir,
             ];
+        }
+
+        // A parent is installed before anything that lives inside its folder
+        // (mod/vrroom before mod/vrroom/runtime/companion). Fewest path
+        // segments first is enough for that; usort is stable, so plugins at
+        // the same depth keep the order they were added in.
+        foreach ($bakeplugins as $branch => $plugins) {
+            usort($plugins, static fn (array $a, array $b): int => self::depth($a['dir']) <=> self::depth($b['dir']));
+            $bakeplugins[$branch] = $plugins;
         }
 
         $config = [
@@ -156,6 +178,18 @@ class config {
         $config['stamp'] = self::stamp($config);
 
         return $config;
+    }
+
+    /**
+     * How many folders deep a plugin installs.
+     *
+     * @param string $dir e.g. mod/vrroom/runtime/companion; '' when unknown
+     * @return int
+     */
+    private static function depth(string $dir): int {
+        // An unknown folder sorts as a top-level plugin of a standard type
+        // (mod/thing): it cannot be a sub-plugin anything else waits for.
+        return $dir === '' ? 2 : substr_count($dir, '/') + 1;
     }
 
     /**
@@ -200,6 +234,12 @@ class config {
                 $suffix = $plugin['type'] . '_' . $plugin['name'] . '_' . $branch;
                 $detail[] = 'PLUGIN_ZIP_' . $suffix . '=' . $plugin['url'];
                 $detail[] = 'PLUGIN_SHA256_' . $suffix . '=' . $plugin['sha256'];
+                // Added for sub-plugins (oer-sandbox contract, 2026-12-16):
+                // the folder the ZIP installs into, relative to the web root.
+                // A new key, so a script that predates it still reads the rest.
+                if (($plugin['dir'] ?? '') !== '') {
+                    $detail[] = 'PLUGIN_DIR_' . $suffix . '=' . $plugin['dir'];
+                }
             }
             $lines[] = 'BAKE_PLUGINS_' . $branch . '=' . implode(' ', $specs);
             $lines = array_merge($lines, $detail);

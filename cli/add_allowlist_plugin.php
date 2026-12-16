@@ -39,6 +39,7 @@ use local_oerexchange\local\allowlist\entry_plan;
 use local_oerexchange\local\allowlist\ingest_plan;
 use local_oerexchange\local\allowlist\ingestor;
 use local_oerexchange\local\allowlist\moodle_http_fetcher;
+use local_oerexchange\local\allowlist\origin;
 use local_oerexchange\local\allowlist\resolution_exception;
 use local_oerexchange\local\allowlist\source_resolver;
 use local_oerexchange\local\allowlist\zip_inspector;
@@ -97,9 +98,11 @@ try {
             cli_error('Cannot read ' . $path);
         }
         $resolved = $resolver->accept_local_file($path, basename($path));
+        [$origintype, $origin] = [origin::UPLOAD, basename($path)];
     } else {
         cli_writeln('Resolving ' . $options['url'] . ' ...');
         $resolved = $resolver->resolve((string) $options['url'], $workdir);
+        [$origintype, $origin] = [origin::URL, trim((string) $options['url'])];
         cli_writeln('  fetched ' . $resolved->sourceurl);
     }
 
@@ -114,10 +117,11 @@ $walker = new dependency_walker(
     $inspector,
     new directory_component_locator(),
     null,
-    (bool) $options['ignore-supported']
+    (bool) $options['ignore-supported'],
+    ingestor::allowlist_provided()
 );
 $ingestor = new ingestor();
-$plan = $ingestor->preview($walker->walk($meta, $workdir));
+$plan = $ingestor->preview($walker->walk($meta, $workdir, $origintype, $origin));
 
 local_oerexchange_print_plan($plan);
 

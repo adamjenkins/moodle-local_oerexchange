@@ -43,6 +43,12 @@ final class plugin_meta {
      *                            $pluginname, ready to mirror
      * @param string[] $warnings human-readable validator complaints
      * @param string $sourceurl the URL the package was actually fetched from
+     * @param array<string, string> $subplugintypes sub-plugin types this plugin
+     *                                             declares, type => folder inside it
+     * @param array<string, int|null> $bundled sub-plugins shipped inside this
+     *                                       ZIP, component => $plugin->version
+     * @param bool $typeknown false when this Moodle does not know the plugin's
+     *                        type, as for any sub-plugin of a parent it lacks
      */
     public function __construct(
         /** @var string frankenstyle name */
@@ -74,6 +80,12 @@ final class plugin_meta {
          * address the admin happened to paste.
          */
         public readonly string $sourceurl = '',
+        /** @var array<string, string> declared sub-plugin types, type => folder inside this plugin */
+        public readonly array $subplugintypes = [],
+        /** @var array<string, int|null> bundled sub-plugins, component => version */
+        public readonly array $bundled = [],
+        /** @var bool whether this Moodle knows the plugin's type */
+        public readonly bool $typeknown = true,
     ) {
     }
 

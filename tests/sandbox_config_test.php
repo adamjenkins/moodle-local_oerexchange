@@ -79,6 +79,20 @@ final class sandbox_config_test extends \advanced_testcase {
         config::parse_advanced("country=JP\\nBAKE_PLUGINS_X=evil");
     }
 
+    public function test_the_stamp_ignores_the_order_of_baked_plugins(): void {
+        // A list of plugins is a list of arrays, which sort(SORT_STRING)
+        // compared as the string "Array" (with a PHP warning), so the order
+        // the rows came back in leaked into the stamp. The bake order is
+        // decided separately (parents first); the stamp is about content.
+        $a = ['type' => 'mod', 'name' => 'vrroom', 'url' => 'https://x.invalid/1', 'sha256' => 'a', 'dir' => 'mod/vrroom'];
+        $b = ['type' => 'local', 'name' => 'vravatar', 'url' => 'https://x.invalid/2', 'sha256' => 'b', 'dir' => 'local/vravatar'];
+
+        $this->assertSame(
+            config::stamp(['bakeplugins' => ['5.3' => [$a, $b]]]),
+            config::stamp(['bakeplugins' => ['5.3' => [$b, $a]]])
+        );
+    }
+
     public function test_baked_plugins_are_grouped_by_branch(): void {
         $this->resetAfterTest();
 

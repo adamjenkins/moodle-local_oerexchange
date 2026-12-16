@@ -36,6 +36,9 @@ use local_oerexchange\local\allowlist\entry_plan;
 use local_oerexchange\local\allowlist\ingest_plan;
 use local_oerexchange\local\allowlist\ingestor;
 use local_oerexchange\local\allowlist\moodle_http_fetcher;
+use local_oerexchange\local\allowlist\origin;
+use local_oerexchange\local\allowlist\refresh_result;
+use local_oerexchange\local\allowlist\refresher;
 use local_oerexchange\local\allowlist\resolution_exception;
 use local_oerexchange\local\allowlist\source_resolver;
 use local_oerexchange\local\allowlist\zip_inspector;
@@ -83,6 +86,64 @@ if (optional_param('savebake', 0, PARAM_INT) && confirm_sesskey()) {
         }
     }
     redirect($pageurl);
+}
+
+// Refresh: check one plugin, or every ticked one, for a newer version and
+// take it. Same gate as adding one (this page's capability and sesskey), and
+// the same bake rule: a user without managesandbox changes no bake flag, and
+// any row the refresh creates for them lands unbaked.
+//
+// Done in this request, with a line printed per plugin as it finishes: each
+// one is a download, so a bulk refresh takes a while, and the admin sees each
+// result as it comes rather than a blank page until the last.
+$refreshone = optional_param('refreshone', '', PARAM_COMPONENT);
+$refreshselected = optional_param('refreshselected', 0, PARAM_INT);
+if (($refreshone !== '' || $refreshselected) && confirm_sesskey()) {
+    if ($refreshone !== '') {
+        $components = [$refreshone];
+    } else {
+        $components = [];
+        foreach (optional_param_array('select', [], PARAM_INT) as $component => $ticked) {
+            $component = clean_param((string) $component, PARAM_COMPONENT);
+            if ($ticked && $component !== '') {
+                $components[] = $component;
+            }
+        }
+    }
+    if (!$components) {
+        redirect(
+            $pageurl,
+            get_string('allowlistrefreshnoneselected', 'local_oerexchange'),
+            null,
+            \core\output\notification::NOTIFY_ERROR
+        );
+    }
+
+    \core_php_time_limit::raise();
+    raise_memory_limit(MEMORY_HUGE);
+
+    $resolver = new source_resolver(new moodle_http_fetcher());
+    $refresher = new refresher($resolver, new zip_inspector(), new directory_component_locator());
+
+    echo $OUTPUT->header();
+    echo $OUTPUT->heading(get_string('allowlistrefreshheading', 'local_oerexchange'), 3);
+    foreach ($components as $component) {
+        try {
+            $result = $refresher->refresh($component, make_request_directory(), $cansandbox);
+        } catch (\Throwable $e) {
+            // One plugin failing must not stop the rest of a bulk refresh.
+            $result = new refresh_result($component, refresh_result::FAILED, get_string(
+                'allowlistrefreshfailed',
+                'local_oerexchange',
+                (object) ['plugin' => $component, 'reason' => $e->getMessage()]
+            ));
+        }
+        echo local_oerexchange_allowlist_render_refresh($result, $OUTPUT);
+        flush();
+    }
+    echo $OUTPUT->continue_button($pageurl);
+    echo $OUTPUT->footer();
+    die;
 }
 
 $ingestor = new ingestor();
@@ -310,8 +371,12 @@ if ($data = $form->get_data()) {
             $path = $workdir . '/' . clean_param($upload, PARAM_FILE);
             $form->save_file('zipfile', $path, true);
             $resolved = $resolver->accept_local_file($path, $upload);
+            [$origintype, $origin] = [origin::UPLOAD, (string) $upload];
         } else {
             $resolved = $resolver->resolve($data->url, $workdir);
+            // What the admin pasted, not what it resolved to: a repository
+            // address refreshes to the newest release, a release's ZIP would not.
+            [$origintype, $origin] = [origin::URL, trim((string) $data->url)];
         }
 
         $meta = $inspector->inspect($resolved->zipfilepath, $workdir, $resolved->sourceurl);
@@ -321,9 +386,10 @@ if ($data = $form->get_data()) {
             $inspector,
             new directory_component_locator(),
             null,
-            !empty($data->ignoresupported)
+            !empty($data->ignoresupported),
+            ingestor::allowlist_provided()
         );
-        $plan = $ingestor->preview($walker->walk($meta, $workdir));
+        $plan = $ingestor->preview($walker->walk($meta, $workdir, $origintype, $origin));
 
         $SESSION->local_oerexchange_allowlistplan = $plan;
         $SESSION->local_oerexchange_allowlistdir = $workdir;
@@ -451,6 +517,31 @@ function local_oerexchange_allowlist_forget_plan(): void {
 }
 
 /**
+ * One plugin's refresh result, as a notification.
+ *
+ * @param refresh_result $result
+ * @param core_renderer $output
+ * @return string HTML
+ */
+function local_oerexchange_allowlist_render_refresh(refresh_result $result, core_renderer $output): string {
+    $type = match ($result->status) {
+        refresh_result::UPDATED => \core\output\notification::NOTIFY_SUCCESS,
+        refresh_result::UNCHANGED => \core\output\notification::NOTIFY_INFO,
+        refresh_result::NOT_REFRESHABLE => \core\output\notification::NOTIFY_WARNING,
+        default => \core\output\notification::NOTIFY_ERROR,
+    };
+
+    // Plain text throughout (component names, releases, an exception's
+    // message), so escaped here rather than left to clean_text().
+    $message = s($result->summary);
+    if ($result->details) {
+        $message .= html_writer::alist(array_map('s', $result->details), ['class' => 'mb-0 mt-1']);
+    }
+
+    return $output->notification($message, $type, false);
+}
+
+/**
  * Render what confirming would do.
  *
  * @param ingest_plan $plan
@@ -490,6 +581,13 @@ function local_oerexchange_allowlist_render_plan(ingest_plan $plan, core_rendere
                 ['class' => 'small text-warning-emphasis']
             );
         }
+        if ($entry->installdir !== null) {
+            $name .= html_writer::tag(
+                'div',
+                get_string('allowlistinstallsinto', 'local_oerexchange', s($entry->installdir)),
+                ['class' => 'small text-muted']
+            );
+        }
         foreach ($entry->messages as $message) {
             $name .= html_writer::tag('div', s($message), ['class' => 'small text-warning-emphasis']);
         }
@@ -499,7 +597,7 @@ function local_oerexchange_allowlist_render_plan(ingest_plan $plan, core_rendere
             $entry->branches ? s(implode(', ', $entry->branches->branches)) : '',
             get_string('allowlistaction_' . $entry->action, 'local_oerexchange'),
         ]);
-        if ($entry->action === entry_plan::UNRESOLVED || $entry->action === entry_plan::NO_BRANCHES) {
+        if (in_array($entry->action, [entry_plan::UNRESOLVED, entry_plan::NO_BRANCHES, entry_plan::NOPARENT], true)) {
             $row->attributes['class'] = 'table-warning';
         }
         $table->data[] = $row;
@@ -534,7 +632,13 @@ function local_oerexchange_allowlist_render_plan(ingest_plan $plan, core_rendere
 }
 
 /**
- * The existing allowlist, with its bake checkboxes.
+ * The existing allowlist: one row per plugin, sortable, with its bake
+ * checkboxes, a Refresh button and a box to pick it for a bulk refresh.
+ *
+ * One form around the whole table: the bake checkboxes, the selection boxes
+ * and every button post together, and each handler acts only on the button
+ * that was pressed. A second form for the refresh controls would have to sit
+ * inside this one, and browsers silently drop a nested form.
  *
  * @param bool $cansandbox whether the viewer may change bake flags
  * @return string HTML
@@ -572,149 +676,299 @@ function local_oerexchange_allowlist_render_entries(bool $cansandbox): string {
     $branchorder = array_flip(playground::DEPLOYED_BRANCHES);
     $brancheditor = new branch_editor();
 
-    $html = $OUTPUT->heading(get_string('allowlistcurrent', 'local_oerexchange'), 3);
-    $html .= html_writer::start_tag('form', ['method' => 'post', 'action' => $pageurl]);
-    $html .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'savebake', 'value' => 1]);
-    $html .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => $sesskey]);
-
-    $table = new html_table();
-    $table->head = [
+    $table = new \core_table\flexible_table('local_oerexchange-allowlist');
+    $table->define_columns(['select', 'component', 'release', 'version', 'source', 'branches', 'refresh', 'addbranch']);
+    $table->define_headers([
+        $OUTPUT->render(new \core\output\checkbox_toggleall('allowlistrefresh', true, [
+            'id' => 'allowlist-selectall',
+            'name' => 'allowlist-selectall',
+            'label' => get_string('selectall'),
+            'labelclasses' => 'visually-hidden',
+        ])),
         get_string('allowlistplugin', 'local_oerexchange'),
+        get_string('allowlistrelease', 'local_oerexchange'),
+        get_string('allowlistversion', 'local_oerexchange'),
+        get_string('allowlistsource', 'local_oerexchange'),
         get_string('allowlistbranches', 'local_oerexchange') . ' '
             . $OUTPUT->help_icon('allowlistbake', 'local_oerexchange'),
+        get_string('allowlistrefresh', 'local_oerexchange'),
         get_string('allowlistaddbranch', 'local_oerexchange'),
-    ];
+    ]);
+    $table->define_baseurl($pageurl);
+    $table->sortable(true, 'component', SORT_ASC);
+    // Controls, not data: sorting by them means nothing.
+    $table->no_sorting('select');
+    $table->no_sorting('refresh');
+    $table->no_sorting('addbranch');
+    $table->set_attribute('class', 'generaltable table-sm');
+    $table->set_attribute('id', 'local-oerexchange-allowlist');
+    // Every plugin prints at once; without this a short list is padded with
+    // empty rows up to the default page size.
+    $table->pagesize = count($grouped);
+    $table->setup();
 
-    foreach ($grouped as $component => $rows) {
-        usort($rows, static function ($a, $b) use ($branchorder): int {
+    $rows = [];
+    foreach ($grouped as $component => $group) {
+        usort($group, static function ($a, $b) use ($branchorder): int {
             return ($branchorder[$a->moodlebranch] ?? PHP_INT_MAX) <=> ($branchorder[$b->moodlebranch] ?? PHP_INT_MAX);
         });
-
-        $releases = array_values(array_unique(array_filter(array_map(
-            static fn($r) => (string) $r->pluginrelease,
-            $rows
-        ))));
-
-        $name = html_writer::tag('strong', s($component));
-        // One release for every branch is the normal case and belongs beside
-        // the name; differing releases are shown per branch below instead of
-        // being averaged into something untrue.
-        if (count($releases) === 1) {
-            $name .= ' ' . s($releases[0]);
-        }
-        foreach ($rows as $e) {
-            if (!empty($e->parentid) && isset($names[$e->parentid])) {
-                $name .= html_writer::tag(
-                    'div',
-                    get_string('allowlistaddedasdependency', 'local_oerexchange', s($names[$e->parentid])),
-                    ['class' => 'small text-muted']
-                );
-                break;
-            }
-        }
-
-        $chips = '';
-        foreach ($rows as $e) {
-            $toggleurl = new moodle_url($pageurl, ['toggleid' => $e->id, 'sesskey' => $sesskey]);
-            $togglelabel = $e->status === 'active'
-                ? get_string('allowlistdisable', 'local_oerexchange')
-                : get_string('allowlistenable', 'local_oerexchange');
-            $deleteurl = new moodle_url($pageurl, ['deleteid' => $e->id, 'sesskey' => $sesskey]);
-
-            // Rendered disabled (not hidden) for a user without managesandbox, and any
-            // submitted value from such a user is ignored server-side above — a
-            // disabled checkbox never submits a value at all, but the server-side
-            // check is what actually enforces the gate against a forged request.
-            $bakeid = 'bake-' . $e->id;
-            $bakeattrs = [
-                'type' => 'checkbox',
-                'name' => 'bake[' . $e->id . ']',
-                'id' => $bakeid,
-                'value' => 1,
-                'class' => 'me-1',
-            ] + ($e->bake ? ['checked' => 'checked'] : []) + ($cansandbox ? [] : ['disabled' => 'disabled']);
-
-            $chip = html_writer::tag('span', s($e->moodlebranch), [
-                'class' => 'badge text-bg-light border me-2',
-            ]);
-            if (count($releases) > 1 && !empty($e->pluginrelease)) {
-                $chip .= html_writer::tag('span', s($e->pluginrelease), ['class' => 'small text-muted me-2']);
-            }
-            if ($e->status !== 'active') {
-                $chip .= html_writer::tag('span', s($e->status), ['class' => 'small text-muted me-2']);
-            }
-            $chip .= html_writer::empty_tag('input', $bakeattrs)
-                . html_writer::tag('label', get_string('allowlistbake', 'local_oerexchange'), [
-                    'for' => $bakeid,
-                    'class' => 'small me-2',
-                ]);
-            $chip .= html_writer::link($toggleurl, $togglelabel, [
-                'class' => 'btn btn-sm btn-outline-secondary me-1',
-            ]);
-            $chip .= html_writer::link($deleteurl, get_string('allowlistremovebranch', 'local_oerexchange'), [
-                'class' => 'btn btn-sm btn-outline-danger',
-                // The button says "Remove" for every branch, so the branch it
-                // removes has to be in the accessible name.
-                'aria-label' => get_string('allowlistremovebrancharia', 'local_oerexchange', (object) [
-                    'plugin' => s($component),
-                    'branch' => s($e->moodlebranch),
-                ]),
-            ]);
-
-            // Without this, a row listing a plugin for a branch its own
-            // version.php disowns reads as a bug rather than a decision.
-            if ($e->notes === ingestor::NOTE_OVERRIDDEN) {
-                $chip .= html_writer::tag(
-                    'div',
-                    get_string('allowlistoverriddennote', 'local_oerexchange'),
-                    ['class' => 'small text-warning-emphasis']
-                );
-            }
-
-            $chips .= html_writer::tag('div', $chip, ['class' => 'd-flex align-items-center flex-wrap mb-1']);
-        }
-
-        // Plain links, not a select inside a button: this cell sits inside the
-        // bake form, and a nested <form> is invalid HTML that browsers silently
-        // drop — taking the bake checkboxes with it.
-        $add = '';
-        foreach ($brancheditor->addable_branches($component) as $branch) {
-            $add .= html_writer::link(
-                new moodle_url($pageurl, [
-                    'addbranchfor' => $component,
-                    'addbranch' => $branch,
-                    'sesskey' => $sesskey,
-                ]),
-                '+ ' . s($branch),
-                [
-                    'class' => 'btn btn-sm btn-outline-primary me-1',
-                    'aria-label' => get_string('allowlistaddbrancharia', 'local_oerexchange', (object) [
-                        'plugin' => s($component),
-                        'branch' => s($branch),
-                    ]),
-                ]
-            );
-        }
-        if ($add === '') {
-            $add = html_writer::tag('span', get_string('allowlistallbranches', 'local_oerexchange'), [
-                'class' => 'small text-muted',
-            ]);
-        }
-
-        $table->data[] = [$name, $chips, $add];
+        $rows[] = local_oerexchange_allowlist_entry_row(
+            (string) $component,
+            $group,
+            $names,
+            $brancheditor,
+            $cansandbox,
+            $sesskey
+        );
     }
 
-    $html .= html_writer::table($table);
+    foreach (array_reverse($table->get_sort_columns()) as $column => $direction) {
+        usort($rows, static function (array $a, array $b) use ($column, $direction): int {
+            $order = is_int($a['sort'][$column])
+                ? $a['sort'][$column] <=> $b['sort'][$column]
+                : strnatcasecmp((string) $a['sort'][$column], (string) $b['sort'][$column]);
+            return $direction === SORT_DESC ? -$order : $order;
+        });
+    }
 
+    ob_start();
+    $table->start_output();
+    foreach ($rows as $row) {
+        $table->add_data($row['cells']);
+    }
+    $table->finish_output();
+    $tablehtml = ob_get_clean();
+
+    $html = $OUTPUT->heading(get_string('allowlistcurrent', 'local_oerexchange'), 3);
+    $html .= html_writer::start_tag('form', ['method' => 'post', 'action' => $pageurl]);
+    $html .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => $sesskey]);
+    $html .= $tablehtml;
+
+    $html .= html_writer::start_div('d-flex flex-wrap gap-2');
     if ($cansandbox) {
-        $html .= html_writer::empty_tag('input', [
-            'type' => 'submit', 'value' => get_string('savebakesettings', 'local_oerexchange'),
-            'class' => 'btn btn-primary',
+        $html .= html_writer::tag('button', get_string('savebakesettings', 'local_oerexchange'), [
+            'type' => 'submit', 'name' => 'savebake', 'value' => 1, 'class' => 'btn btn-primary',
         ]);
     }
+    $html .= html_writer::tag('button', get_string('allowlistrefreshselected', 'local_oerexchange'), [
+        'type' => 'submit', 'name' => 'refreshselected', 'value' => 1, 'class' => 'btn btn-secondary',
+        'data-action' => 'toggle', 'data-togglegroup' => 'allowlistrefresh', 'data-toggle' => 'action',
+        'disabled' => 'disabled',
+    ]);
+    $html .= html_writer::end_div();
     $html .= html_writer::end_tag('form');
 
     return $html;
+}
+
+/**
+ * One plugin's row of the allowlist table: its cells, and the values each
+ * sortable column sorts by.
+ *
+ * @param string $component
+ * @param stdClass[] $group the plugin's rows, in branch order
+ * @param string[] $names row id => component, for the dependency note
+ * @param branch_editor $brancheditor
+ * @param bool $cansandbox
+ * @param string $sesskey
+ * @return array{cells: string[], sort: array}
+ */
+function local_oerexchange_allowlist_entry_row(
+    string $component,
+    array $group,
+    array $names,
+    branch_editor $brancheditor,
+    bool $cansandbox,
+    string $sesskey
+): array {
+    global $OUTPUT;
+
+    $pageurl = new moodle_url('/local/oerexchange/manage_allowlist.php');
+
+    $releases = array_values(array_unique(array_filter(array_map(
+        static fn($r) => (string) $r->pluginrelease,
+        $group
+    ))));
+    $versions = array_values(array_unique(array_filter(array_map(
+        static fn($r) => (int) $r->pluginversion,
+        $group
+    ))));
+    rsort($versions);
+
+    $name = html_writer::tag('strong', s($component));
+    foreach ($group as $e) {
+        if (!empty($e->parentid) && isset($names[$e->parentid])) {
+            $name .= html_writer::tag(
+                'div',
+                get_string('allowlistaddedasdependency', 'local_oerexchange', s($names[$e->parentid])),
+                ['class' => 'small text-muted']
+            );
+            break;
+        }
+    }
+    foreach ($group as $e) {
+        if ((string) ($e->installdir ?? '') !== '') {
+            $name .= html_writer::tag(
+                'div',
+                get_string('allowlistinstallsinto', 'local_oerexchange', s($e->installdir)),
+                ['class' => 'small text-muted']
+            );
+            break;
+        }
+    }
+
+    // Where a refresh would look: the first row that records it.
+    $origintype = '';
+    $origin = '';
+    foreach ($group as $e) {
+        if ((string) ($e->origintype ?? '') !== '') {
+            $origintype = (string) $e->origintype;
+            $origin = (string) $e->origin;
+            break;
+        }
+    }
+    $sourcelabel = match ($origintype) {
+        origin::URL => $origin,
+        origin::DIRECTORY => get_string('allowlistsource_directory', 'local_oerexchange'),
+        origin::UPLOAD => get_string('allowlistsource_upload', 'local_oerexchange'),
+        default => get_string('allowlistsource_unknown', 'local_oerexchange'),
+    };
+    $source = html_writer::tag('span', s($sourcelabel), ['class' => 'small text-break']);
+    if ($origintype === origin::UPLOAD && $origin !== '') {
+        $source .= html_writer::tag('div', s($origin), ['class' => 'small text-muted text-break']);
+    }
+
+    $chips = '';
+    foreach ($group as $e) {
+        $toggleurl = new moodle_url($pageurl, ['toggleid' => $e->id, 'sesskey' => $sesskey]);
+        $togglelabel = $e->status === 'active'
+            ? get_string('allowlistdisable', 'local_oerexchange')
+            : get_string('allowlistenable', 'local_oerexchange');
+        $deleteurl = new moodle_url($pageurl, ['deleteid' => $e->id, 'sesskey' => $sesskey]);
+
+        // Rendered disabled (not hidden) for a user without managesandbox, and any
+        // submitted value from such a user is ignored server-side — a
+        // disabled checkbox never submits a value at all, but the server-side
+        // check is what actually enforces the gate against a forged request.
+        $bakeid = 'bake-' . $e->id;
+        $bakeattrs = [
+            'type' => 'checkbox',
+            'name' => 'bake[' . $e->id . ']',
+            'id' => $bakeid,
+            'value' => 1,
+            'class' => 'me-1',
+        ] + ($e->bake ? ['checked' => 'checked'] : []) + ($cansandbox ? [] : ['disabled' => 'disabled']);
+
+        $chip = html_writer::tag('span', s($e->moodlebranch), [
+            'class' => 'badge text-bg-light border me-2',
+        ]);
+        if (count($releases) > 1 && !empty($e->pluginrelease)) {
+            $chip .= html_writer::tag('span', s($e->pluginrelease), ['class' => 'small text-muted me-2']);
+        }
+        if ($e->status !== 'active') {
+            $chip .= html_writer::tag('span', s($e->status), ['class' => 'small text-muted me-2']);
+        }
+        $chip .= html_writer::empty_tag('input', $bakeattrs)
+            . html_writer::tag('label', get_string('allowlistbake', 'local_oerexchange'), [
+                'for' => $bakeid,
+                'class' => 'small me-2',
+            ]);
+        $chip .= html_writer::link($toggleurl, $togglelabel, [
+            'class' => 'btn btn-sm btn-outline-secondary me-1',
+        ]);
+        $chip .= html_writer::link($deleteurl, get_string('allowlistremovebranch', 'local_oerexchange'), [
+            'class' => 'btn btn-sm btn-outline-danger',
+            // The button says "Remove" for every branch, so the branch it
+            // removes has to be in the accessible name.
+            'aria-label' => get_string('allowlistremovebrancharia', 'local_oerexchange', (object) [
+                'plugin' => s($component),
+                'branch' => s($e->moodlebranch),
+            ]),
+        ]);
+
+        // Without this, a row listing a plugin for a branch its own
+        // version.php disowns reads as a bug rather than a decision.
+        if ($e->notes === ingestor::NOTE_OVERRIDDEN) {
+            $chip .= html_writer::tag(
+                'div',
+                get_string('allowlistoverriddennote', 'local_oerexchange'),
+                ['class' => 'small text-warning-emphasis']
+            );
+        }
+
+        $chips .= html_writer::tag('div', $chip, ['class' => 'd-flex align-items-center flex-wrap mb-1']);
+    }
+
+    // Plain links, not a select inside a button: this cell sits inside the
+    // table's form, and a nested <form> is invalid HTML that browsers silently
+    // drop — taking the bake checkboxes with it.
+    $add = '';
+    foreach ($brancheditor->addable_branches($component) as $branch) {
+        $add .= html_writer::link(
+            new moodle_url($pageurl, [
+                'addbranchfor' => $component,
+                'addbranch' => $branch,
+                'sesskey' => $sesskey,
+            ]),
+            '+ ' . s($branch),
+            [
+                'class' => 'btn btn-sm btn-outline-primary me-1',
+                'aria-label' => get_string('allowlistaddbrancharia', 'local_oerexchange', (object) [
+                    'plugin' => s($component),
+                    'branch' => s($branch),
+                ]),
+            ]
+        );
+    }
+    if ($add === '') {
+        $add = html_writer::tag('span', get_string('allowlistallbranches', 'local_oerexchange'), [
+            'class' => 'small text-muted',
+        ]);
+    }
+
+    // An upload has nowhere to be fetched from again: no button, and no box
+    // to pick it for a bulk refresh, but a word saying why.
+    if (origin::is_refreshable($origintype, $origin)) {
+        $select = $OUTPUT->render(new \core\output\checkbox_toggleall('allowlistrefresh', false, [
+            'id' => 'select-' . $component,
+            'name' => 'select[' . $component . ']',
+            'value' => 1,
+            'label' => get_string('allowlistselect', 'local_oerexchange', $component),
+            'labelclasses' => 'visually-hidden',
+        ]));
+        $refresh = html_writer::tag('button', get_string('allowlistrefresh', 'local_oerexchange'), [
+            'type' => 'submit',
+            'name' => 'refreshone',
+            'value' => $component,
+            'class' => 'btn btn-sm btn-outline-secondary',
+            'aria-label' => get_string('allowlistrefresharia', 'local_oerexchange', $component),
+        ]);
+    } else {
+        $select = '';
+        $refresh = html_writer::tag('span', get_string('allowlistnotrefreshable', 'local_oerexchange'), [
+            'class' => 'small text-muted',
+        ]);
+    }
+
+    return [
+        'cells' => [
+            $select,
+            $name,
+            s(implode(', ', $releases)),
+            s(implode(', ', $versions)),
+            $source,
+            $chips,
+            $refresh,
+            $add,
+        ],
+        'sort' => [
+            'component' => $component,
+            'release' => implode(', ', $releases),
+            'version' => $versions ? $versions[0] : 0,
+            'source' => $sourcelabel,
+            'branches' => implode(', ', array_map(static fn($r) => (string) $r->moodlebranch, $group)),
+        ],
+    ];
 }
 
 /**

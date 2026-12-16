@@ -96,7 +96,8 @@ final class zip_inspector {
             throw new resolution_exception('error_allowlistnotazip');
         }
 
-        $warnings = $this->validate($validationdir, $files, $plugintype);
+        $warnings = $this->validate($validationdir, $files, $plugintype, $typeknown);
+        $subplugintypes = $this->subplugin_types($rootdir, $plugintype, $pluginname);
 
         return new plugin_meta(
             component: $component,
@@ -111,7 +112,89 @@ final class zip_inspector {
             zipfilepath: $normalisedzip,
             warnings: $warnings,
             sourceurl: $sourceurl,
+            subplugintypes: $subplugintypes,
+            bundled: $this->bundled($rootdir, $subplugintypes),
+            typeknown: $typeknown,
         );
+    }
+
+    /**
+     * The sub-plugin types a plugin declares, from its db/subplugins.json.
+     *
+     * Moodle 4.4+ writes "subplugintypes" (folders relative to the plugin);
+     * older files have only "plugintypes" (folders relative to the web root,
+     * such as mod/vrroom/environment), which are made relative here when they
+     * sit under the plugin's own folder. A type name or folder that is not
+     * plain lower-case letters, digits and underscores is ignored: it would
+     * become a path the bake writes to.
+     *
+     * @param string $rootdir the extracted plugin folder
+     * @param string $plugintype
+     * @param string $pluginname
+     * @return array<string, string> type => folder inside the plugin
+     */
+    private function subplugin_types(string $rootdir, string $plugintype, string $pluginname): array {
+        $file = $rootdir . '/db/subplugins.json';
+        if (!is_readable($file)) {
+            return [];
+        }
+        $json = json_decode((string) file_get_contents($file), true);
+        if (!is_array($json)) {
+            return [];
+        }
+
+        $types = [];
+        if (!empty($json['subplugintypes']) && is_array($json['subplugintypes'])) {
+            $types = $json['subplugintypes'];
+        } else if (!empty($json['plugintypes']) && is_array($json['plugintypes'])) {
+            $own = install_locator::from_core()->dir_for($plugintype, $pluginname);
+            foreach ($json['plugintypes'] as $type => $path) {
+                if ($own !== null && is_string($path) && str_starts_with($path, $own . '/')) {
+                    $types[$type] = substr($path, strlen($own) + 1);
+                }
+            }
+        }
+
+        $clean = [];
+        foreach ($types as $type => $relative) {
+            if (
+                is_string($type) && is_string($relative)
+                && preg_match('/^[a-z][a-z0-9]*$/', $type)
+                && install_locator::is_safe_dir($relative)
+            ) {
+                $clean[$type] = $relative;
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * The sub-plugins shipped inside the package.
+     *
+     * mod_vrroom ships runtime/builtin, its templates and sims this way: a
+     * dependency on one of them is met by the parent's ZIP, with nothing of
+     * its own to download.
+     *
+     * @param string $rootdir the extracted plugin folder
+     * @param array<string, string> $subplugintypes type => folder inside the plugin
+     * @return array<string, int|null> component => $plugin->version
+     */
+    private function bundled(string $rootdir, array $subplugintypes): array {
+        $bundled = [];
+        foreach ($subplugintypes as $type => $relative) {
+            foreach (glob($rootdir . '/' . $relative . '/*/version.php') ?: [] as $versionphp) {
+                $source = (string) file_get_contents($versionphp);
+                $component = version_php_scanner::component($source);
+                if ($component === null || !str_starts_with($component, $type . '_')) {
+                    continue;
+                }
+                $bundled[$component] = version_php_scanner::plugin_version($source);
+            }
+        }
+        ksort($bundled);
+
+        return $bundled;
     }
 
     /**
@@ -126,9 +209,15 @@ final class zip_inspector {
      * @param string $plugindir directory holding the normalised plugin dir
      * @param array $files as returned by unzip_plugin_file()
      * @param string $plugintype
+     * @param bool|null $typeknown set to false when this Moodle does not know
+     *                             the type. Not a warning in itself: a
+     *                             sub-plugin's type is known from its parent,
+     *                             and ingestor::preview() says so only when no
+     *                             parent declares it either
      * @return string[] human-readable warnings
      */
-    private function validate(string $plugindir, array $files, string $plugintype): array {
+    private function validate(string $plugindir, array $files, string $plugintype, ?bool &$typeknown = null): array {
+        $typeknown = true;
         $validator = \core\update\validator::instance($plugindir, $files);
         $validator->assert_plugin_type($plugintype);
 
@@ -151,6 +240,11 @@ final class zip_inspector {
                 $message->level !== \core\update\validator::ERROR
                     && $message->level !== \core\update\validator::WARNING
             ) {
+                continue;
+            }
+
+            if ($message->msgcode === 'unknowntype') {
+                $typeknown = false;
                 continue;
             }
 

@@ -64,12 +64,37 @@ final class ingestor {
     public function preview(ingest_plan $plan): ingest_plan {
         global $DB;
 
+        // A dependency the walker could not find may already be on the
+        // allowlist; the walker is told so by the page, but a plan built
+        // without that knowledge (the CLI, a test) is settled here too.
+        $provided = self::allowlist_provided();
+        $dirs = $this->install_dirs($plan);
+
         $entries = [];
         foreach ($plan->entries as $entry) {
+            if ($entry->action === entry_plan::UNRESOLVED && isset($provided[$entry->component])) {
+                $entries[] = $entry->with_action(entry_plan::PROVIDED)->with_messages([
+                    dependency_walker::provided_message($entry->component, $provided[$entry->component]),
+                ]);
+                continue;
+            }
+
             if (!$entry->is_writable()) {
                 $entries[] = $entry;
                 continue;
             }
+
+            $dir = $dirs[$entry->component] ?? null;
+            if ($dir === null) {
+                // Writing it would only move the failure to the bake, which
+                // cannot place a plugin of an unknown type.
+                $entries[] = $entry->with_action(entry_plan::NOPARENT)->with_messages(array_merge(
+                    $entry->messages,
+                    [get_string('allowlistnoparent', 'local_oerexchange', $entry->meta->plugintype)]
+                ));
+                continue;
+            }
+            $entry = $entry->with_installdir($dir);
 
             $exists = $DB->record_exists_select(
                 self::TABLE,
@@ -84,6 +109,86 @@ final class ingestor {
     }
 
     /**
+     * Components the allowlist already provides.
+     *
+     * Every component on it, and every sub-plugin shipped inside the ZIP of
+     * one that is (recorded in packageinfo when the entry was written).
+     *
+     * @return array<string, string> component => the allowlisted plugin providing it
+     */
+    public static function allowlist_provided(): array {
+        global $DB;
+
+        $provided = [];
+        $rows = $DB->get_records(self::TABLE, null, 'id', 'id, component, plugintype, pluginname, packageinfo');
+        foreach ($rows as $row) {
+            $component = $row->component ?: $row->plugintype . '_' . $row->pluginname;
+            $provided[$component] = $component;
+            foreach (array_keys(self::package_info($row)['bundled']) as $bundled) {
+                $provided[$bundled] ??= $component;
+            }
+        }
+
+        return $provided;
+    }
+
+    /**
+     * Where each plugin in a plan installs.
+     *
+     * Core's types first, then every sub-plugin type declared by a parent on
+     * the allowlist or in the plan. Repeated until nothing new is learnt, so a
+     * parent listed after its sub-plugin in the plan (the sub-plugin was the
+     * one the admin pasted) still places it.
+     *
+     * @param ingest_plan $plan
+     * @return array<string, string> component => folder relative to the web root
+     */
+    private function install_dirs(ingest_plan $plan): array {
+        global $DB;
+
+        $locator = install_locator::from_core();
+        $rows = $DB->get_records_select(self::TABLE, 'installdir IS NOT NULL', null, 'id', 'id, installdir, packageinfo');
+        foreach ($rows as $row) {
+            $locator = $locator->with_parent((string) $row->installdir, self::package_info($row)['subplugintypes']);
+        }
+
+        $dirs = [];
+        do {
+            $learnt = false;
+            foreach ($plan->entries as $entry) {
+                if ($entry->meta === null || isset($dirs[$entry->component])) {
+                    continue;
+                }
+                $dir = $locator->dir_for($entry->meta->plugintype, $entry->meta->pluginname);
+                if ($dir === null) {
+                    continue;
+                }
+                $dirs[$entry->component] = $dir;
+                $locator = $locator->with_parent($dir, $entry->meta->subplugintypes);
+                $learnt = true;
+            }
+        } while ($learnt);
+
+        return $dirs;
+    }
+
+    /**
+     * A row's packageinfo, decoded.
+     *
+     * @param \stdClass $row
+     * @return array{subplugintypes: array<string, string>, bundled: array<string, int|null>}
+     */
+    public static function package_info(\stdClass $row): array {
+        $info = json_decode((string) ($row->packageinfo ?? ''), true);
+        $info = is_array($info) ? $info : [];
+
+        return [
+            'subplugintypes' => is_array($info['subplugintypes'] ?? null) ? $info['subplugintypes'] : [],
+            'bundled' => is_array($info['bundled'] ?? null) ? $info['bundled'] : [],
+        ];
+    }
+
+    /**
      * Write the plan.
      *
      * @param ingest_plan $plan
@@ -93,9 +198,13 @@ final class ingestor {
      *                        local/oerexchange:managesandbox must pass — such
      *                        a user re-adding a plugin must not be able to
      *                        clear a bake flag they cannot even see
+     * @param bool|null $newbake the bake flag for rows this commit CREATES
+     *                           when $bake is null: a refresh leaves existing
+     *                           flags alone, but a dependency it adds should
+     *                           follow the plugin that needs it
      * @return ingest_result
      */
-    public function commit(ingest_plan $plan, ?bool $bake = null): ingest_result {
+    public function commit(ingest_plan $plan, ?bool $bake = null, ?bool $newbake = null): ingest_result {
         global $DB;
 
         $context = \context_system::instance();
@@ -142,7 +251,19 @@ final class ingestor {
                     // Set on every write, including a refresh: an entry that
                     // stops being an override must stop being marked as one.
                     'notes' => in_array($branch, $entry->branches->declined, true) ? self::NOTE_OVERRIDDEN : '',
+                    'installdir' => $entry->installdir,
+                    'packageinfo' => $meta->subplugintypes === [] && $meta->bundled === [] ? null : json_encode([
+                        'subplugintypes' => $meta->subplugintypes,
+                        'bundled' => $meta->bundled,
+                    ]),
                 ];
+
+                // Kept when the plan does not know: a plan built without an
+                // origin must not erase the one a refresh needs.
+                if ($entry->origintype !== '') {
+                    $record->origintype = $entry->origintype;
+                    $record->origin = $entry->origin;
+                }
 
                 // The bake flag cascades from the plugin the admin asked for
                 // to everything it pulled in: a baked plugin whose dependency
@@ -158,6 +279,9 @@ final class ingestor {
                     $id = (int) $existing->id;
                     $refreshed++;
                 } else {
+                    if ($bake === null && $newbake !== null) {
+                        $record->bake = $newbake ? 1 : 0;
+                    }
                     $record->timecreated = $now;
                     $record->itemid = null;
                     $id = (int) $DB->insert_record(self::TABLE, $record);

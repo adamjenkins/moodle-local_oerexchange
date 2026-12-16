@@ -70,7 +70,10 @@ $plugin->component = 'local_oerexchange';
 // MUST move; the release string is deliberately NOT bumped with it: that is
 // the owner's call (HARNESS.md section 8).
 // 2026110600 declares local/oerexchange:share; capabilities are re-read only on upgrade.
-$plugin->version   = 2026110600;
+// 2026121600 adds installdir, packageinfo, origintype and origin to the
+// sandbox plugin allowlist (sub-plugins and refresh, owner 2026-12-16).
+// Schema change, so the serial MUST move; the release string is NOT bumped.
+$plugin->version   = 2026121600;
 // 2025041400 = the Moodle 5.0 branching version — matches $supported's floor.
 // Was 2024100700 (Moodle 4.5), which let a site below the tested/supported
 // range install the plugin; found on the fourth MDL Shield audit pass

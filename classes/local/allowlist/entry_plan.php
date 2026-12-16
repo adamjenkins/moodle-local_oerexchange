@@ -43,6 +43,18 @@ final class entry_plan {
     /** Found and readable, but supports no branch the sandbox runs. */
     public const NO_BRANCHES = 'nobranches';
 
+    /**
+     * Needed, and already there: on the allowlist, in this plan, or shipped
+     * inside another plugin's ZIP. Nothing to download.
+     */
+    public const PROVIDED = 'provided';
+
+    /**
+     * A sub-plugin whose type no known parent declares, so there is no
+     * folder to install it into.
+     */
+    public const NOPARENT = 'noparent';
+
     /** The admin asked for this one by URL or upload. */
     public const PRIMARY = 'primary';
 
@@ -53,13 +65,18 @@ final class entry_plan {
      * Constructor.
      *
      * @param string $component frankenstyle name
-     * @param string $action one of ADD, REFRESH, CORE, UNRESOLVED, NO_BRANCHES
+     * @param string $action one of ADD, REFRESH, CORE, UNRESOLVED, NO_BRANCHES,
+     *                       PROVIDED, NOPARENT
      * @param string $role PRIMARY or DEPENDENCY
      * @param plugin_meta|null $meta null for CORE and UNRESOLVED entries
      * @param branch_selection|null $branches null when there is no package to
      *                                        derive branches from
      * @param string|null $parent component that declared this dependency
      * @param string[] $messages anything the admin should read before confirming
+     * @param string|null $installdir folder it installs into, relative to the
+     *                                web root; set by ingestor::preview()
+     * @param string $origintype an origin::* constant, '' when not known
+     * @param string $origin what a refresh repeats (see origin)
      */
     public function __construct(
         /** @var string frankenstyle name */
@@ -76,6 +93,12 @@ final class entry_plan {
         public readonly ?string $parent = null,
         /** @var string[] notes for the admin */
         public readonly array $messages = [],
+        /** @var string|null folder relative to the web root */
+        public readonly ?string $installdir = null,
+        /** @var string how the package was obtained, an origin::* constant */
+        public readonly string $origintype = '',
+        /** @var string what a refresh repeats */
+        public readonly string $origin = '',
     ) {
     }
 
@@ -99,14 +122,58 @@ final class entry_plan {
      * @return self
      */
     public function with_action(string $action): self {
+        return $this->copy(['action' => $action]);
+    }
+
+    /**
+     * The same entry with its install folder known.
+     *
+     * @param string|null $installdir
+     * @return self
+     */
+    public function with_installdir(?string $installdir): self {
+        return $this->copy(['installdir' => $installdir]);
+    }
+
+    /**
+     * The same entry with different notes for the admin.
+     *
+     * @param string[] $messages
+     * @return self
+     */
+    public function with_messages(array $messages): self {
+        return $this->copy(['messages' => array_values($messages)]);
+    }
+
+    /**
+     * The same entry with where it came from recorded.
+     *
+     * @param string $origintype an origin::* constant
+     * @param string $origin
+     * @return self
+     */
+    public function with_origin(string $origintype, string $origin): self {
+        return $this->copy(['origintype' => $origintype, 'origin' => $origin]);
+    }
+
+    /**
+     * A copy with some properties replaced.
+     *
+     * @param array $changes property => new value
+     * @return self
+     */
+    private function copy(array $changes): self {
         return new self(
-            $this->component,
-            $action,
+            $changes['component'] ?? $this->component,
+            $changes['action'] ?? $this->action,
             $this->role,
             $this->meta,
             $this->branches,
             $this->parent,
-            $this->messages,
+            $changes['messages'] ?? $this->messages,
+            array_key_exists('installdir', $changes) ? $changes['installdir'] : $this->installdir,
+            $changes['origintype'] ?? $this->origintype,
+            $changes['origin'] ?? $this->origin,
         );
     }
 }

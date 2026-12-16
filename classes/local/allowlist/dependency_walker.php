@@ -24,8 +24,13 @@ namespace local_oerexchange\local\allowlist;
  * already in the order the ingestor needs to write it (a dependency's row
  * records the entry that pulled it in, so parents must be written first).
  *
- * Two kinds of dependency are deliberately not pursued:
+ * Three kinds of dependency are deliberately not pursued:
  *
+ * - Anything already provided: on the allowlist, or shipped inside the ZIP
+ *   of a plugin read during this walk (mod_vrroom bundles its built-in
+ *   runtime, templates and sims). A dependency the directory does not know
+ *   is decided only once the whole walk is read, because the parent that
+ *   bundles it may come later in the same plan.
  * - Anything Moodle ships. The sandbox boots a real Moodle, so a dependency
  *   on mod_quiz is already satisfied; allowlisting it would mirror a copy of
  *   core into a trial that already has it. core_plugin_manager's own list of
@@ -60,6 +65,10 @@ final class dependency_walker {
      * @param bool $ignoredeclared disregard each plugin's declared supported
      *                             range, for the plugin asked for and its
      *                             dependencies alike
+     * @param array<string, string> $provided components already available,
+     *                                       component => the allowlisted
+     *                                       plugin that provides it
+     *                                       (ingestor::allowlist_provided())
      */
     public function __construct(
         /** @var source_resolver */
@@ -78,6 +87,8 @@ final class dependency_walker {
          * which is the broken half-state the whole override exists to avoid.
          */
         private readonly bool $ignoredeclared = false,
+        /** @var array<string, string> component => the plugin providing it */
+        private readonly array $provided = [],
     ) {
     }
 
@@ -86,12 +97,25 @@ final class dependency_walker {
      *
      * @param plugin_meta $root the plugin the admin asked for
      * @param string $workdir writable directory for dependency downloads
+     * @param string $origintype how the root was obtained, an origin::* constant
+     * @param string $origin what a refresh of the root repeats
      * @return ingest_plan
      */
-    public function walk(plugin_meta $root, string $workdir): ingest_plan {
-        $entries = [$this->entry_for($root, entry_plan::PRIMARY, null)];
+    public function walk(
+        plugin_meta $root,
+        string $workdir,
+        string $origintype = '',
+        string $origin = ''
+    ): ingest_plan {
+        $entries = [$this->entry_for($root, entry_plan::PRIMARY, null)->with_origin($origintype, $origin)];
         $messages = [];
         $seen = [$root->component => true];
+        $provided = $this->provided;
+        $this->add_bundled($provided, $root);
+
+        // Entry index => [component, parent, problem] for dependencies nobody
+        // published: settled after the walk, once every bundle is known.
+        $deferred = [];
 
         // Holds meta and depth — the components whose own dependencies still need
         // reading. The root's dependencies are read at depth 1.
@@ -122,6 +146,11 @@ final class dependency_walker {
                     continue;
                 }
 
+                if (isset($provided[$component])) {
+                    $entries[] = $this->provided($component, $parent->component, $provided[$component]);
+                    continue;
+                }
+
                 if ($downloaded >= self::MAX_ENTRIES) {
                     // Stop fetching, but still record what was wanted, so the
                     // admin sees a truncated tree rather than a complete-
@@ -135,16 +164,68 @@ final class dependency_walker {
                 $meta = $this->fetch($component, $workdir . '/dep-' . $downloaded, $problem);
 
                 if ($meta === null) {
+                    $deferred[count($entries)] = [$component, $parent->component];
                     $entries[] = $this->unresolved($component, $parent->component, $problem);
                     continue;
                 }
 
-                $entries[] = $this->entry_for($meta, entry_plan::DEPENDENCY, $parent->component);
+                $entries[] = $this->entry_for($meta, entry_plan::DEPENDENCY, $parent->component)
+                    ->with_origin(origin::DIRECTORY, $meta->component);
+                $this->add_bundled($provided, $meta);
                 $queue[] = [$meta, $depth + 1];
             }
         }
 
+        foreach ($deferred as $index => [$component, $parent]) {
+            if (isset($provided[$component])) {
+                $entries[$index] = $this->provided($component, $parent, $provided[$component]);
+            }
+        }
+
         return new ingest_plan($entries, $messages);
+    }
+
+    /**
+     * Record the sub-plugins a package ships as provided by it.
+     *
+     * @param array<string, string> $provided component => provider, extended in place
+     * @param plugin_meta $meta
+     */
+    private function add_bundled(array &$provided, plugin_meta $meta): void {
+        foreach (array_keys($meta->bundled) as $component) {
+            $provided[$component] ??= $meta->component;
+        }
+    }
+
+    /**
+     * A planned entry for a dependency that is already available.
+     *
+     * @param string $component
+     * @param string $parent the component that needs it
+     * @param string $provider the plugin providing it, which may be itself
+     * @return entry_plan
+     */
+    private function provided(string $component, string $parent, string $provider): entry_plan {
+        return new entry_plan(
+            component: $component,
+            action: entry_plan::PROVIDED,
+            role: entry_plan::DEPENDENCY,
+            parent: $parent,
+            messages: [self::provided_message($component, $provider)],
+        );
+    }
+
+    /**
+     * What to tell the admin about a dependency that is already available.
+     *
+     * @param string $component
+     * @param string $provider
+     * @return string
+     */
+    public static function provided_message(string $component, string $provider): string {
+        return $provider === $component
+            ? get_string('allowlistprovidedallowlisted', 'local_oerexchange')
+            : get_string('allowlistprovidedby', 'local_oerexchange', $provider);
     }
 
     /**

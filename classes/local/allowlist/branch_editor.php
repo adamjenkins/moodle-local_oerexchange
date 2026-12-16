@@ -175,6 +175,11 @@ final class branch_editor {
             'bake' => $inheritbake ? $source->bake : 0,
             'pluginversion' => $source->pluginversion,
             'pluginrelease' => $source->pluginrelease,
+            // The same ZIP, so the same folder, sub-plugins and origin.
+            'installdir' => $source->installdir ?? null,
+            'packageinfo' => $source->packageinfo ?? null,
+            'origintype' => $source->origintype ?? null,
+            'origin' => $source->origin ?? null,
             // A dependency stays a dependency of the same parent, on the new
             // branch's row of that parent when there is one. Falling back to
             // null rather than to the parent's row on another branch: the
@@ -313,13 +318,13 @@ final class branch_editor {
         // Restricted to the target branch deliberately: this operation is
         // "also offer it on 5.3", never "re-decide 5.0 and 5.2 too", which
         // would quietly re-pin branches the admin did not ask about.
-        return new entry_plan(
+        return (new entry_plan(
             $meta->component,
             entry_plan::ADD,
             entry_plan::PRIMARY,
             $meta,
             $meta->branches([$to], true),
-        );
+        ))->with_origin(origin::DIRECTORY, $meta->component);
     }
 
     /**
