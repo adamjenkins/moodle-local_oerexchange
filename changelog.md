@@ -3,6 +3,32 @@
 All notable changes to this project are documented in this file, in
 [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [1.2.5] - 2026-12-16
+
+### Added
+
+- Screenshots: up to ten per resource (PNG, JPEG, GIF or WebP, 5 MB each), added on
+  the Edit details page by anyone who may edit the resource, shown under the Try it
+  button and served under the resource's own visibility rules. Removed with the
+  resource, by privacy erasure and on uninstall.
+- Sandbox plugin allowlist: sub-plugins of non-core parents. The install folder is
+  read from the parent's `db/subplugins.json`, plugins bundled in a parent's package
+  count as provided by it, and the sandbox configuration carries `PLUGIN_DIR_` lines
+  (baking them needs `oer-sandbox` from 2026-12-16 or later).
+- Sandbox plugin allowlist: per-entry Refresh and "Refresh selected", fetching the
+  newest release from the entry's recorded source. Entries record their origin and
+  release; the table's columns sort.
+
+### Changed
+
+- The resource page's "Try it in your browser" button is large, with a play icon,
+  directly after the description and thumbnail; full width on a phone.
+- The rollover preview's plan file is JSON instead of serialized PHP.
+
+### Fixed
+
+- The sandbox configuration stamp no longer changes when the configuration has not.
+
 ## [1.2.4] - 2026-11-06
 
 ### Added

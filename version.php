@@ -73,7 +73,8 @@ $plugin->component = 'local_oerexchange';
 // 2026121600 adds installdir, packageinfo, origintype and origin to the
 // sandbox plugin allowlist (sub-plugins and refresh, owner 2026-12-16).
 // Schema change, so the serial MUST move; the release string is NOT bumped.
-$plugin->version   = 2026121600;
+// 2026121601 is the 1.2.5 release (owner, 2026-12-16: a z bump).
+$plugin->version   = 2026121601;
 // 2025041400 = the Moodle 5.0 branching version — matches $supported's floor.
 // Was 2024100700 (Moodle 4.5), which let a site below the tested/supported
 // range install the plugin; found on the fourth MDL Shield audit pass
@@ -83,5 +84,5 @@ $plugin->version   = 2026121600;
 // earlier off-by-one estimate of nine.
 $plugin->requires  = 2025041400;
 $plugin->supported = [500, 503];
-$plugin->release   = '1.2.4';
+$plugin->release   = '1.2.5';
 $plugin->maturity  = MATURITY_STABLE;

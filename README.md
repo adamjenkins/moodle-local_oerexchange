@@ -60,7 +60,9 @@ plugin installed on their own Moodle sites.
   deliberately leaves out is the licence, because changing it would alter the
   terms people have already imported under, and the type/activity/format
   fields, which are read from the uploaded package rather than typed by
-  anyone. The thumbnail lives here too rather than on the resource page.
+  anyone. The thumbnail lives here too rather than on the resource page, and
+  so do up to ten screenshots (PNG, JPEG, GIF or WebP, 5 MB each), shown in a
+  row under the resource page's **Try it in your browser** button.
 - **Starring**: any signed-in visitor can star a resource. Starred resources
   appear under **Liked resources** on that person's educator profile, provided
   they have shared something themselves; only published resources are listed,
