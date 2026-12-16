@@ -3,6 +3,15 @@
 All notable changes to this project are documented in this file, in
 [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [1.2.6] - 2026-12-17
+
+### Added
+
+- Screenshot viewer: a thumbnail opens the resource's screenshots in a large core
+  modal, fitted to the screen, with previous and next buttons, an "n of total"
+  counter, the arrow keys and swiping. Escape closes it and focus returns to the
+  thumbnail. Thumbnails stay plain links to the full image without JavaScript.
+
 ## [1.2.5] - 2026-12-16
 
 ### Added
