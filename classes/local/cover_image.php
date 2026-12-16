@@ -119,27 +119,7 @@ class cover_image {
             throw new \moodle_exception('error_thumbnailnotanimage', 'local_oerexchange');
         }
         if (!empty($draftfiles)) {
-            $draftfile = reset($draftfiles);
-
-            // Size FIRST, before anything reads the bytes. get_content()
-            // below pulls the whole file into memory, so checking size after
-            // it would let an author make the server buffer an arbitrarily
-            // large upload purely to reject it.
-            if ($draftfile->get_filesize() > self::MAX_BYTES) {
-                throw new \moodle_exception(
-                    'error_thumbnailtoolarge',
-                    'local_oerexchange',
-                    '',
-                    display_size(self::MAX_BYTES)
-                );
-            }
-            if (!in_array((string) $draftfile->get_mimetype(), self::ALLOWED_MIMETYPES, true)) {
-                throw new \moodle_exception('error_thumbnailnotanimage', 'local_oerexchange');
-            }
-            $imageinfo = @getimagesizefromstring($draftfile->get_content());
-            if ($imageinfo === false || !in_array($imageinfo[2], self::ALLOWED_IMAGE_TYPES, true)) {
-                throw new \moodle_exception('error_thumbnailnotanimage', 'local_oerexchange');
-            }
+            self::check_image(reset($draftfiles));
         }
 
         file_save_draft_area_files(
@@ -165,6 +145,32 @@ class cover_image {
         );
 
         return !empty($saved);
+    }
+
+    /**
+     * Refuse a file that is not an acceptable raster image.
+     *
+     * Shared with screenshots::save_from_draft(), which stores more images of
+     * the same kind and serves them the same way, so both apply one rule.
+     *
+     * @param \stored_file $file a draft file
+     * @throws \moodle_exception error_thumbnailtoolarge or error_thumbnailnotanimage
+     */
+    public static function check_image(\stored_file $file): void {
+        // Size FIRST, before anything reads the bytes. get_content() below
+        // pulls the whole file into memory, so checking size after it would
+        // let an author make the server buffer an arbitrarily large upload
+        // purely to reject it.
+        if ($file->get_filesize() > self::MAX_BYTES) {
+            throw new \moodle_exception('error_thumbnailtoolarge', 'local_oerexchange', '', display_size(self::MAX_BYTES));
+        }
+        if (!in_array((string) $file->get_mimetype(), self::ALLOWED_MIMETYPES, true)) {
+            throw new \moodle_exception('error_thumbnailnotanimage', 'local_oerexchange');
+        }
+        $imageinfo = @getimagesizefromstring($file->get_content());
+        if ($imageinfo === false || !in_array($imageinfo[2], self::ALLOWED_IMAGE_TYPES, true)) {
+            throw new \moodle_exception('error_thumbnailnotanimage', 'local_oerexchange');
+        }
     }
 
     /**

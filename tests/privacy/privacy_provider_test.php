@@ -343,6 +343,15 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
             'filepath' => '/',
             'filename' => 'cover.png',
         ], 'fake-image-bytes');
+        // And a screenshot, which goes the same way.
+        $fs->create_file_from_string([
+            'contextid' => \context_system::instance()->id,
+            'component' => 'local_oerexchange',
+            'filearea' => \local_oerexchange\local\screenshots::FILEAREA,
+            'itemid' => $resourceid,
+            'filepath' => '/',
+            'filename' => 'shot.png',
+        ], 'fake-image-bytes');
 
         \local_oerexchange\privacy\provider::delete_data_for_user(
             new approved_contextlist($user, 'local_oerexchange', [\context_system::instance()->id])
@@ -391,6 +400,11 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
             false
         );
         $this->assertEmpty($coverfiles, 'the resource\'s cover image is actually deleted, not just detached');
+        $this->assertSame(
+            [],
+            \local_oerexchange\local\screenshots::files($resourceid),
+            'the resource\'s screenshots are deleted with it'
+        );
     }
 
     public function test_delete_for_userid_leaves_other_users_resources_untouched_and_tombstones_non_published_status(): void {

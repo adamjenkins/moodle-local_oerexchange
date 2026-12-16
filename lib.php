@@ -77,6 +77,7 @@ function local_oerexchange_user_preferences(): array {
  * context_system::instance():
  *
  * - 'coverimage', keyed by resource id (parse_backup_task);
+ * - screenshots::FILEAREA, keyed by resource id, with the same gate;
  * - collection_cover::FILEAREA, the cover a collection's owner uploaded;
  * - collection_cover::MOSAIC_FILEAREA, the mosaic generated from the covers
  *   of a collection's first few items.
@@ -120,7 +121,7 @@ function local_oerexchange_pluginfile($course, $cm, $context, $filearea, $args, 
         \local_oerexchange\local\collection_cover::MOSAIC_FILEAREA,
     ];
 
-    if ($filearea === 'coverimage') {
+    if ($filearea === 'coverimage' || $filearea === \local_oerexchange\local\screenshots::FILEAREA) {
         $itemid = (int) array_shift($args);
         $resource = $DB->get_record('local_oerexchange_resources', ['id' => $itemid]);
         if (!$resource) {

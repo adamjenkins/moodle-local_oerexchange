@@ -32,6 +32,7 @@ require_once($CFG->libdir . '/filelib.php');
 use local_oerexchange\form\edit_resource_form;
 use local_oerexchange\local\cover_image;
 use local_oerexchange\local\resource_manager;
+use local_oerexchange\local\screenshots;
 
 $id = required_param('id', PARAM_INT);
 
@@ -78,6 +79,17 @@ file_prepare_draft_area(
     ['subdirs' => 0, 'maxfiles' => 1, 'maxbytes' => cover_image::MAX_BYTES]
 );
 
+// The screenshots, prefilled the same way: an untouched manager keeps them.
+$screenshotsdraft = file_get_submitted_draft_itemid('screenshots');
+file_prepare_draft_area(
+    $screenshotsdraft,
+    context_system::instance()->id,
+    'local_oerexchange',
+    screenshots::FILEAREA,
+    $resource->id,
+    screenshots::options()
+);
+
 $form = new edit_resource_form($PAGE->url);
 $form->set_data([
     'id' => $resource->id,
@@ -88,6 +100,7 @@ $form->set_data([
     ],
     'tags' => $resource->tags ?? '',
     'thumbnail' => $draftitemid,
+    'screenshots' => $screenshotsdraft,
 ]);
 
 if ($form->is_cancelled()) {
@@ -131,6 +144,7 @@ if ($data = $form->get_data()) {
     // Validates the mimetype and sniffs the actual bytes; returns false, and
     // changes nothing, when the picker was left as it was.
     cover_image::save_from_draft((int) $resource->id, (int) $data->thumbnail);
+    screenshots::save_from_draft((int) $resource->id, (int) $data->screenshots);
 
     \core\notification::success(get_string('resourceupdated', 'local_oerexchange'));
     redirect($returnurl);

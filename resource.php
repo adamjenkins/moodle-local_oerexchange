@@ -723,6 +723,10 @@ if ($sandboxenabled && $version && $resource->type !== 'data' && !empty($resourc
 }
 echo html_writer::end_tag('div');
 
+// Screenshots, directly under Try it (owner, 2026-12-16). Nothing at all when
+// there are none.
+echo \local_oerexchange\local\screenshots::render($resource);
+
 // Thumbnail-replacement upload, shown only to the resource's creator or a
 // moderator (same gate as the editthumbnail action handler above, now the
 // exact same shared helper — final whole-branch review finding 5) — anyone

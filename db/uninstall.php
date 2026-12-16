@@ -48,6 +48,7 @@ function xmldb_local_oerexchange_uninstall() {
     $fs->delete_area_files($contextid, 'local_oerexchange', 'resource');
     $fs->delete_area_files($contextid, 'local_oerexchange', 'allowlist');
     $fs->delete_area_files($contextid, 'local_oerexchange', 'coverimage');
+    $fs->delete_area_files($contextid, 'local_oerexchange', \local_oerexchange\local\screenshots::FILEAREA);
     // A collection's two images: the cover its owner uploaded, and the
     // mosaic this plugin generates from its items' covers. Named through the
     // constants so there is one place that knows where they live

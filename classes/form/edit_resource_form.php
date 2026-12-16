@@ -17,6 +17,7 @@
 namespace local_oerexchange\form;
 
 use local_oerexchange\local\cover_image;
+use local_oerexchange\local\screenshots;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -92,6 +93,21 @@ class edit_resource_form extends \moodleform {
             ]
         );
 
+        // Up to ten screenshots, checked server-side by the same rule as the
+        // thumbnail (screenshots::check_draft(), in validation() below and
+        // again when saving).
+        $mform->addElement(
+            'filemanager',
+            'screenshots',
+            get_string('screenshotsupload', 'local_oerexchange'),
+            null,
+            screenshots::options()
+        );
+        $mform->addElement('static', 'screenshotshelp', '', get_string('screenshotshelp', 'local_oerexchange', (object) [
+            'max' => screenshots::MAX_FILES,
+            'size' => display_size(cover_image::MAX_BYTES),
+        ]));
+
         $this->add_action_buttons(true, get_string('savechanges'));
     }
 
@@ -103,6 +119,15 @@ class edit_resource_form extends \moodleform {
         // the catalogue would then render an entry with no visible name.
         if (trim((string) ($data['title'] ?? '')) === '') {
             $errors['title'] = get_string('required');
+        }
+
+        // Said beside the field rather than as an error page after saving.
+        if (!empty($data['screenshots'])) {
+            try {
+                screenshots::check_draft((int) $data['screenshots']);
+            } catch (\moodle_exception $e) {
+                $errors['screenshots'] = $e->getMessage();
+            }
         }
 
         return $errors;

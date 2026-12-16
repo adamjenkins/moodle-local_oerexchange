@@ -265,6 +265,7 @@ class profile_manager {
                 $fs->delete_area_files($context->id, 'local_oerexchange', 'resource', $versionid);
             }
             $fs->delete_area_files($context->id, 'local_oerexchange', 'coverimage', $resource->id);
+            screenshots::delete((int) $resource->id);
 
             $DB->delete_records('local_oerexchange_versions', ['resourceid' => $resource->id]);
             $DB->delete_records('local_oerexchange_reviews', ['resourceid' => $resource->id]);
