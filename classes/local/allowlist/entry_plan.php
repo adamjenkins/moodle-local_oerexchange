@@ -176,4 +176,52 @@ final class entry_plan {
             $changes['origin'] ?? $this->origin,
         );
     }
+
+    /**
+     * Plain data for the plan file: scalars and arrays only.
+     *
+     * @return array
+     */
+    public function to_array(): array {
+        return [
+            'component' => $this->component,
+            'action' => $this->action,
+            'role' => $this->role,
+            'meta' => $this->meta?->to_array(),
+            'branches' => $this->branches?->to_array(),
+            'parent' => $this->parent,
+            'messages' => $this->messages,
+            'installdir' => $this->installdir,
+            'origintype' => $this->origintype,
+            'origin' => $this->origin,
+        ];
+    }
+
+    /**
+     * Rebuild from {@see self::to_array()}.
+     *
+     * @param array $data
+     * @return self
+     * @throws \coding_exception when a required field is missing
+     */
+    public static function from_array(array $data): self {
+        foreach (['component', 'action', 'role'] as $key) {
+            if (!array_key_exists($key, $data)) {
+                throw new \coding_exception('Plan data lacks ' . $key);
+            }
+        }
+
+        return new self(
+            (string) $data['component'],
+            (string) $data['action'],
+            (string) $data['role'],
+            isset($data['meta']) ? plugin_meta::from_array((array) $data['meta']) : null,
+            isset($data['branches']) ? branch_selection::from_array((array) $data['branches']) : null,
+            $data['parent'] ?? null,
+            (array) ($data['messages'] ?? []),
+            $data['installdir'] ?? null,
+            (string) ($data['origintype'] ?? ''),
+            (string) ($data['origin'] ?? ''),
+        );
+    }
 }

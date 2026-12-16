@@ -177,7 +177,7 @@ final class zip_inspector {
      * its own to download.
      *
      * @param string $rootdir the extracted plugin folder
-     * @param array<string, string> $subplugintypes type => folder inside the plugin
+     * @param string[] $subplugintypes type => folder inside the plugin
      * @return array<string, int|null> component => $plugin->version
      */
     private function bundled(string $rootdir, array $subplugintypes): array {

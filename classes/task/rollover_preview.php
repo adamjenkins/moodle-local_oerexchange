@@ -17,11 +17,8 @@
 namespace local_oerexchange\task;
 
 use local_oerexchange\local\allowlist\branch_editor;
-use local_oerexchange\local\allowlist\branch_selection;
-use local_oerexchange\local\allowlist\entry_plan;
 use local_oerexchange\local\allowlist\ingest_plan;
 use local_oerexchange\local\allowlist\ingestor;
-use local_oerexchange\local\allowlist\plugin_meta;
 
 /**
  * Adhoc task: work out what offering one branch's plugins on another would add.
@@ -49,7 +46,7 @@ class rollover_preview extends \core\task\adhoc_task {
     use \core\task\stored_progress_task_trait;
 
     /** File in the download directory that holds the finished plan. */
-    public const PLANFILE = 'rolloverplan.ser';
+    public const PLANFILE = 'rolloverplan.json';
 
     /** Parent of every download directory, under $CFG->tempdir. */
     public const TEMPDIR = 'local_oerexchange/allowlist/';
@@ -117,12 +114,17 @@ class rollover_preview extends \core\task\adhoc_task {
         if (!is_readable($file)) {
             return null;
         }
-        // Only the plan's own classes: the file is ours, but an unserialize
-        // that may build any class is one stray write away from code execution.
-        $plan = unserialize(file_get_contents($file), [
-            'allowed_classes' => [ingest_plan::class, entry_plan::class, plugin_meta::class, branch_selection::class],
-        ]);
-        return $plan instanceof ingest_plan ? $plan : null;
+        // JSON of plain data, rebuilt field by field: nothing in the file
+        // decides which class gets built.
+        $data = json_decode((string) file_get_contents($file), true);
+        if (!is_array($data) || !isset($data['entries'])) {
+            return null;
+        }
+        try {
+            return ingest_plan::from_array($data);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     #[\Override]
@@ -151,7 +153,7 @@ class rollover_preview extends \core\task\adhoc_task {
 
         // Written whole and then renamed, so the page never reads half a plan.
         $file = $workdir . '/' . self::PLANFILE;
-        file_put_contents($file . '.part', serialize($plan));
+        file_put_contents($file . '.part', json_encode($plan->to_array(), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         rename($file . '.part', $file);
         mtrace("Allowlist rollover {$data->from} to {$data->to}: " . count($plan->entries) . ' plugin(s) looked up.');
     }

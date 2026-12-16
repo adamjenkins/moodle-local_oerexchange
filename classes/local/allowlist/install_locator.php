@@ -36,7 +36,7 @@ final class install_locator {
     /**
      * Constructor.
      *
-     * @param array<string, string> $typeroots plugin type => folder of that
+     * @param string[] $typeroots plugin type => folder of that
      *                                         type, relative to the web root
      */
     public function __construct(
@@ -71,7 +71,7 @@ final class install_locator {
      * to declare it, wins over a later declaration.
      *
      * @param string $parentdir the parent's own folder, e.g. mod/vrroom
-     * @param array<string, string> $subplugintypes type => folder inside the parent
+     * @param string[] $subplugintypes type => folder inside the parent
      * @return self
      */
     public function with_parent(string $parentdir, array $subplugintypes): self {

@@ -103,4 +103,37 @@ final class ingest_plan {
     public function with_entries(array $entries): self {
         return new self($entries, $this->messages);
     }
+
+    /**
+     * Plain data for the plan file: scalars and arrays only, so it can be
+     * stored as JSON and read back without unserialize().
+     *
+     * @return array
+     */
+    public function to_array(): array {
+        return [
+            'entries' => array_map(static fn (entry_plan $e): array => $e->to_array(), $this->entries),
+            'messages' => $this->messages,
+        ];
+    }
+
+    /**
+     * Rebuild from {@see self::to_array()}.
+     *
+     * @param array $data
+     * @return self
+     * @throws \coding_exception when a required field is missing
+     */
+    public static function from_array(array $data): self {
+        foreach (['entries'] as $key) {
+            if (!array_key_exists($key, $data)) {
+                throw new \coding_exception('Plan data lacks ' . $key);
+            }
+        }
+
+        return new self(
+            array_map(static fn ($e): entry_plan => entry_plan::from_array((array) $e), array_values((array) $data['entries'])),
+            (array) ($data['messages'] ?? []),
+        );
+    }
 }

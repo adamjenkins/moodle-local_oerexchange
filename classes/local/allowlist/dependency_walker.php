@@ -65,7 +65,7 @@ final class dependency_walker {
      * @param bool $ignoredeclared disregard each plugin's declared supported
      *                             range, for the plugin asked for and its
      *                             dependencies alike
-     * @param array<string, string> $provided components already available,
+     * @param string[] $provided components already available,
      *                                       component => the allowlisted
      *                                       plugin that provides it
      *                                       (ingestor::allowlist_provided())
@@ -188,7 +188,7 @@ final class dependency_walker {
     /**
      * Record the sub-plugins a package ships as provided by it.
      *
-     * @param array<string, string> $provided component => provider, extended in place
+     * @param string[] $provided component => provider, extended in place
      * @param plugin_meta $meta
      */
     private function add_bundled(array &$provided, plugin_meta $meta): void {

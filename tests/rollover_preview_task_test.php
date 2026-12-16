@@ -17,12 +17,16 @@
 namespace local_oerexchange;
 
 use local_oerexchange\local\allowlist\branch_editor;
+use local_oerexchange\local\allowlist\branch_selection;
 use local_oerexchange\local\allowlist\dependency_walker;
 use local_oerexchange\local\allowlist\entry_plan;
 use local_oerexchange\local\allowlist\fake_component_locator;
 use local_oerexchange\local\allowlist\fake_http_fetcher;
 use local_oerexchange\local\allowlist\allowlist_zip_builder;
+use local_oerexchange\local\allowlist\ingest_plan;
 use local_oerexchange\local\allowlist\ingestor;
+use local_oerexchange\local\allowlist\origin;
+use local_oerexchange\local\allowlist\plugin_meta;
 use local_oerexchange\local\allowlist\source_resolver;
 use local_oerexchange\local\allowlist\zip_inspector;
 use local_oerexchange\task\rollover_preview;
@@ -47,6 +51,10 @@ require_once($CFG->dirroot . '/local/oerexchange/tests/fixtures/allowlist_zip_bu
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 #[CoversClass(rollover_preview::class)]
+#[CoversClass(ingest_plan::class)]
+#[CoversClass(entry_plan::class)]
+#[CoversClass(plugin_meta::class)]
+#[CoversClass(branch_selection::class)]
 final class rollover_preview_task_test extends \advanced_testcase {
     public function test_the_task_leaves_the_plan_for_the_page(): void {
         global $CFG;
@@ -104,12 +112,61 @@ final class rollover_preview_task_test extends \advanced_testcase {
         $this->assertDirectoryDoesNotExist($CFG->tempdir . '/' . rollover_preview::TEMPDIR . $dir);
     }
 
-    public function test_a_plan_file_holding_another_class_is_refused(): void {
+    public function test_a_plan_file_that_is_not_a_plan_is_refused(): void {
         $workdir = make_request_directory();
-        file_put_contents($workdir . '/' . rollover_preview::PLANFILE, serialize(new \ArrayObject([1])));
+        $file = $workdir . '/' . rollover_preview::PLANFILE;
 
-        $this->assertNull(rollover_preview::read_plan($workdir));
+        foreach (['O:11:"ArrayObject":0:{}', '[1]', '{"entries":[{"component":"mod_x"}]}', '{"entries":"x"}'] as $content) {
+            file_put_contents($file, $content);
+            $this->assertNull(rollover_preview::read_plan($workdir), $content);
+        }
         $this->assertNull(rollover_preview::read_plan(make_request_directory()));
+    }
+
+    public function test_a_written_plan_reads_back_equal(): void {
+        // The plan file is JSON (moodle-cs forbids unserialize()): every
+        // field of every class in a plan must survive the trip.
+        $meta = new plugin_meta(
+            component: 'mod_thing',
+            plugintype: 'mod',
+            pluginname: 'thing',
+            version: 2026080100,
+            release: '1.2.3',
+            requires: 2024100700,
+            supported: [500, 503],
+            incompatible: 504,
+            dependencies: ['vrroomruntime_builtin' => 2026120500, 'local_x' => 'any'],
+            zipfilepath: '/tmp/thing.zip',
+            warnings: ['a warning'],
+            sourceurl: 'https://example.org/thing.zip',
+            subplugintypes: ['thingsub' => 'sub'],
+            bundled: ['thingsub_builtin' => 2026080100, 'thingsub_other' => null],
+            typeknown: false,
+        );
+        $plan = new ingest_plan([
+            new entry_plan(
+                component: 'mod_thing',
+                action: entry_plan::ADD,
+                role: entry_plan::PRIMARY,
+                meta: $meta,
+                branches: new branch_selection(['5.0', '5.3'], 'overridden', ['5.0']),
+                messages: ['a note'],
+                installdir: 'mod/thing',
+                origintype: origin::URL,
+                origin: 'https://github.com/o/r',
+            ),
+            new entry_plan('core_x', entry_plan::CORE, entry_plan::DEPENDENCY, null, null, 'mod_thing'),
+            new entry_plan('local_y', entry_plan::UNRESOLVED, entry_plan::DEPENDENCY, null, new branch_selection([], 'declared')),
+        ], ['traversal limit hit']);
+
+        $workdir = make_request_directory();
+        file_put_contents(
+            $workdir . '/' . rollover_preview::PLANFILE,
+            json_encode($plan->to_array(), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+        );
+
+        $this->assertEquals($plan, rollover_preview::read_plan($workdir));
+        $this->assertSame($plan->to_array(), rollover_preview::read_plan($workdir)->to_array());
     }
 
     /**

@@ -43,9 +43,9 @@ final class plugin_meta {
      *                            $pluginname, ready to mirror
      * @param string[] $warnings human-readable validator complaints
      * @param string $sourceurl the URL the package was actually fetched from
-     * @param array<string, string> $subplugintypes sub-plugin types this plugin
+     * @param string[] $subplugintypes sub-plugin types this plugin
      *                                             declares, type => folder inside it
-     * @param array<string, int|null> $bundled sub-plugins shipped inside this
+     * @param int[] $bundled sub-plugins shipped inside this
      *                                       ZIP, component => $plugin->version
      * @param bool $typeknown false when this Moodle does not know the plugin's
      *                        type, as for any sub-plugin of a parent it lacks
@@ -104,6 +104,68 @@ final class plugin_meta {
             $this->incompatible,
             $deployed,
             $ignoredeclared
+        );
+    }
+
+    /**
+     * Plain data for the plan file: scalars and arrays only.
+     *
+     * @return array
+     */
+    public function to_array(): array {
+        return [
+            'component' => $this->component,
+            'plugintype' => $this->plugintype,
+            'pluginname' => $this->pluginname,
+            'version' => $this->version,
+            'release' => $this->release,
+            'requires' => $this->requires,
+            'supported' => $this->supported,
+            'incompatible' => $this->incompatible,
+            'dependencies' => $this->dependencies,
+            'zipfilepath' => $this->zipfilepath,
+            'warnings' => $this->warnings,
+            'sourceurl' => $this->sourceurl,
+            'subplugintypes' => $this->subplugintypes,
+            'bundled' => $this->bundled,
+            'typeknown' => $this->typeknown,
+        ];
+    }
+
+    /**
+     * Rebuild from {@see self::to_array()}.
+     *
+     * @param array $data
+     * @return self
+     * @throws \coding_exception when a required field is missing
+     */
+    public static function from_array(array $data): self {
+        $required = [
+            'component', 'plugintype', 'pluginname', 'version', 'release', 'requires', 'supported',
+            'incompatible', 'dependencies', 'zipfilepath', 'warnings',
+        ];
+        foreach ($required as $key) {
+            if (!array_key_exists($key, $data)) {
+                throw new \coding_exception('Plan data lacks ' . $key);
+            }
+        }
+
+        return new self(
+            (string) $data['component'],
+            (string) $data['plugintype'],
+            (string) $data['pluginname'],
+            $data['version'],
+            $data['release'],
+            $data['requires'],
+            $data['supported'],
+            $data['incompatible'],
+            (array) $data['dependencies'],
+            (string) $data['zipfilepath'],
+            (array) $data['warnings'],
+            (string) ($data['sourceurl'] ?? ''),
+            (array) ($data['subplugintypes'] ?? []),
+            (array) ($data['bundled'] ?? []),
+            (bool) ($data['typeknown'] ?? true),
         );
     }
 }

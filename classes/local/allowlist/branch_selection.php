@@ -65,4 +65,30 @@ final class branch_selection {
     public function is_empty(): bool {
         return $this->branches === [];
     }
+
+    /**
+     * Plain data for the plan file: scalars and arrays only.
+     *
+     * @return array
+     */
+    public function to_array(): array {
+        return ['branches' => $this->branches, 'confidence' => $this->confidence, 'declined' => $this->declined];
+    }
+
+    /**
+     * Rebuild from {@see self::to_array()}.
+     *
+     * @param array $data
+     * @return self
+     * @throws \coding_exception when a required field is missing
+     */
+    public static function from_array(array $data): self {
+        foreach (['branches', 'confidence'] as $key) {
+            if (!array_key_exists($key, $data)) {
+                throw new \coding_exception('Plan data lacks ' . $key);
+            }
+        }
+
+        return new self((array) $data['branches'], (string) $data['confidence'], (array) ($data['declined'] ?? []));
+    }
 }
