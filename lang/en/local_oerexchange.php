@@ -741,6 +741,8 @@ $string['settings_publiclandingheading'] = 'Public landing page';
 $string['settings_publiclandingheading_desc'] = 'Controls what an anonymous visitor sees when they open the site home page.';
 $string['settings_sandboxadvanced'] = 'Advanced settings';
 $string['settings_sandboxadvanced_help'] = 'Further site settings to apply to the sandbox, one name=value pair per line. These map to Moodle config values and are not validated against a fixed list — an unusable name or value is rejected when you save, rather than silently ignored.';
+$string['settings_sandboxallowlistfilter'] = '{$a} (from the allowlist)';
+$string['settings_sandboxallowlistfiltersnote'] = 'Filters marked "from the allowlist" are plugins baked into the bundle from the plugin allowlist. Only baked ones are listed. A branch whose bundle does not have the plugin cannot use the filter, whatever is chosen here.';
 $string['settings_sandboxapplytoheadings'] = 'Apply these filters to headings and names too';
 $string['settings_sandboxapplytoheadings_help'] = 'Extends the filters switched on above to activity names, section headings and other strings that are normally left unfiltered. This is the sandbox equivalent of this Exchange\'s own "filter all strings" setting, and it applies to whichever filters you turn on rather than to one particular filter.';
 $string['settings_sandboxbaseurl'] = 'Sandbox base URL';

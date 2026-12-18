@@ -188,6 +188,11 @@ class local_oerexchange_sandbox_config_form extends moodleform {
             $mform->addElement('header', 'sandboxgroup_' . $group, get_string($headingid, 'local_oerexchange'));
             $mform->setExpanded('sandboxgroup_' . $group, false);
 
+            // Third-party filters come from the allowlist's baked rows (see
+            // settings_catalogue::allowlist_filters()); a note after the last
+            // one says where they come from.
+            $lastallowlisted = array_key_last(array_filter($ingroup, fn($field) => !empty($field['allowlisted'])));
+
             foreach ($ingroup as $key => $field) {
                 $name = self::FIELD_PREFIX . $key;
                 if ($field['type'] === settings_catalogue::TYPE_TEXT) {
@@ -206,6 +211,18 @@ class local_oerexchange_sandbox_config_form extends moodleform {
                     $mform->setType($name, PARAM_RAW_TRIMMED);
                 }
                 $mform->setDefault($name, settings_catalogue::UNSET);
+
+                if ($key === $lastallowlisted) {
+                    $mform->addElement(
+                        'static',
+                        'sandboxallowlistfiltersnote',
+                        '',
+                        html_writer::div(
+                            get_string('settings_sandboxallowlistfiltersnote', 'local_oerexchange'),
+                            'text-muted small'
+                        )
+                    );
+                }
             }
         }
 
@@ -247,8 +264,9 @@ class local_oerexchange_sandbox_config_form extends moodleform {
         }
 
         $choices = self::submitted_choices($data);
+        $fields = settings_catalogue::fields();
         foreach ($choices as $key => $value) {
-            if (!settings_catalogue::validate($key, $value)) {
+            if (!settings_catalogue::validate($key, $value, $fields)) {
                 $errors[self::FIELD_PREFIX . $key] = get_string('error_sandboxsetvalue', 'local_oerexchange');
             }
         }

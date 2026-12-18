@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file, in
 
 ## [Unreleased]
 
+### Added
+
+- Sandbox configuration: "Sandbox: text filters" now also lists every third-party
+  filter baked into the bundle from the plugin allowlist (filter_chemjax first),
+  after the 13 core filters, with the same Leave default / On / Off choice. A
+  choice is written as the same SITE_FILTER_<name> line, changes the config stamp,
+  and is covered by "Apply these filters to headings and names too". Only baked
+  rows are offered; a filter taken off the allowlist, or no longer baked, is
+  neither offered nor written.
+
 ### Changed
 
 - Sandbox configuration: the help for "Bundles to build" now matches oer-sandbox's

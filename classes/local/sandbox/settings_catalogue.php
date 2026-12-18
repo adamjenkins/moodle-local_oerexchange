@@ -36,6 +36,9 @@ namespace local_oerexchange\local\sandbox;
  *    `filter/` directories of the MOODLE_500_STABLE and MOODLE_502_STABLE
  *    checkouts), so nothing here varies by branch.
  *
+ * Third-party text filters join the list from the plugin allowlist (owner,
+ * 2026-12-18), but only those baked into the bundle: see allowlist_filters().
+ *
  * Labels reuse core's own strings, which is why each entry carries the
  * component that actually defines its string: 11 of these settings are not in
  * `admin` at all, and three needed a different string id (checked with
@@ -175,9 +178,63 @@ class settings_catalogue {
     ];
 
     /**
+     * The third-party text filters the sandbox can switch on or off.
+     *
+     * Every active allowlist row of type filter with the bake flag set, by
+     * plugin name, once however many branches it is baked for. Only baked
+     * ones, because only a baked plugin is in the trial before its state is
+     * applied, in either path:
+     *
+     * - Built bundle: oer-sandbox writes SITE_FILTER_ lines into the install
+     *   snapshot (scripts/bake-settings.php), which only holds the plugins
+     *   BAKE_PLUGINS_ put there.
+     * - Boot-time fallback: playground::build_blueprint() applies the filters
+     *   in a step that runs before any installMoodlePlugin step, and installs
+     *   at runtime only the plugins the resource being tried needs. An
+     *   unbaked filter would be "on" only in the trials of resources that
+     *   happen to use it, which is not what an admin choosing "On" means.
+     *
+     * Names are restricted to what a frankenstyle plugin name can be, and a
+     * name that is already a core filter or another field's key is skipped:
+     * the result becomes both a form field and a SITE_FILTER_ line.
+     *
+     * Removing the row (or its bake flag) removes the field, and
+     * stored_choices() then drops a choice made for it, so a filter that is
+     * no longer baked is neither offered nor emitted.
+     *
+     * @return string[] plugin names without the filter_ prefix, sorted
+     */
+    public static function allowlist_filters(): array {
+        global $DB;
+
+        $names = $DB->get_fieldset_select(
+            'local_oerexchange_pluginallowlist',
+            'DISTINCT pluginname',
+            'plugintype = :type AND bake = 1 AND status = :status',
+            ['type' => 'filter', 'status' => 'active']
+        );
+
+        $taken = array_merge(self::FILTERS, array_keys(self::SETTINGS), [self::KEY_HEADINGS, self::KEY_GREYOUTH5P]);
+        $filters = [];
+        foreach ($names as $name) {
+            $name = (string) $name;
+            if (preg_match('/^[a-z][a-z0-9_]*$/', $name) && !in_array($name, $taken, true)) {
+                $filters[] = $name;
+            }
+        }
+        sort($filters, SORT_STRING);
+
+        return array_values(array_unique($filters));
+    }
+
+    /**
      * Every field, keyed by its setting name.
      *
-     * @return array key => ['key', 'group', 'type', 'labelid', 'labelcomponent', 'choices']
+     * Reads the allowlist (allowlist_filters()), so callers that need the
+     * fields more than once fetch them once and pass them on.
+     *
+     * @return array key => ['key', 'group', 'type', 'labelid', 'labelcomponent', 'choices'],
+     *     plus 'allowlisted' => true on a third-party filter
      */
     public static function fields(): array {
         $fields = [];
@@ -190,6 +247,18 @@ class settings_catalogue {
                 'labelid' => 'filtername',
                 'labelcomponent' => 'filter_' . $name,
                 'choices' => ['on', 'off'],
+            ];
+        }
+
+        foreach (self::allowlist_filters() as $name) {
+            $fields[$name] = [
+                'key' => $name,
+                'group' => self::GROUP_FILTER,
+                'type' => self::TYPE_FILTER,
+                'labelid' => 'filtername',
+                'labelcomponent' => 'filter_' . $name,
+                'choices' => ['on', 'off'],
+                'allowlisted' => true,
             ];
         }
 
@@ -245,26 +314,38 @@ class settings_catalogue {
      *
      * Falls back to the bare key rather than rendering Moodle's [[missing]]
      * marker: a language pack without the string should leave the page usable.
+     * A third-party filter uses its own name when the plugin is installed on
+     * this site, else its component name (filter_chemjax), and says that it
+     * comes from the allowlist.
      *
      * @param array $field one entry from fields()
      * @return string
      */
     public static function label(array $field): string {
         if (get_string_manager()->string_exists($field['labelid'], $field['labelcomponent'])) {
-            return get_string($field['labelid'], $field['labelcomponent']);
+            $label = get_string($field['labelid'], $field['labelcomponent']);
+        } else {
+            $label = empty($field['allowlisted']) ? $field['key'] : $field['labelcomponent'];
         }
 
-        return $field['key'];
+        if (!empty($field['allowlisted'])) {
+            return get_string('settings_sandboxallowlistfilter', 'local_oerexchange', $label);
+        }
+
+        return $label;
     }
 
     /**
      * Is this key a text filter (so it belongs in the config's filters list)?
      *
      * @param string $key
+     * @param array|null $fields fields() output, when the caller already has it
      * @return bool
      */
-    public static function is_filter(string $key): bool {
-        return in_array($key, self::FILTERS, true);
+    public static function is_filter(string $key, ?array $fields = null): bool {
+        $fields ??= self::fields();
+
+        return ($fields[$key]['type'] ?? null) === self::TYPE_FILTER;
     }
 
     /**
@@ -275,10 +356,11 @@ class settings_catalogue {
      *
      * @param string $key
      * @param string $value
+     * @param array|null $fields fields() output, when the caller already has it
      * @return bool false for an unknown key as well as an unusable value
      */
-    public static function validate(string $key, string $value): bool {
-        $fields = self::fields();
+    public static function validate(string $key, string $value, ?array $fields = null): bool {
+        $fields ??= self::fields();
         if (!isset($fields[$key])) {
             return false;
         }
@@ -325,10 +407,11 @@ class settings_catalogue {
             return [];
         }
 
+        $fields = self::fields();
         $choices = [];
         foreach ($decoded as $key => $value) {
             $value = (string) $value;
-            if ($value !== self::UNSET && self::validate((string) $key, $value)) {
+            if ($value !== self::UNSET && self::validate((string) $key, $value, $fields)) {
                 $choices[(string) $key] = $value;
             }
         }
@@ -342,10 +425,11 @@ class settings_catalogue {
      * @param array $choices key => value
      */
     public static function store_choices(array $choices): void {
+        $fields = self::fields();
         $keep = [];
         foreach ($choices as $key => $value) {
             $value = (string) $value;
-            if ($value !== self::UNSET && self::validate((string) $key, $value)) {
+            if ($value !== self::UNSET && self::validate((string) $key, $value, $fields)) {
                 $keep[(string) $key] = $value;
             }
         }
@@ -366,6 +450,7 @@ class settings_catalogue {
      * @return array [filters (name => on|off), settings (name => value)]
      */
     public static function split(array $choices): array {
+        $fields = self::fields();
         $filters = [];
         $settings = [];
 
@@ -373,7 +458,7 @@ class settings_catalogue {
             if ($key === self::KEY_HEADINGS || $key === self::KEY_GREYOUTH5P) {
                 continue;
             }
-            if (self::is_filter($key)) {
+            if (self::is_filter($key, $fields)) {
                 $filters[$key] = $value;
             } else {
                 $settings[$key] = $value;
