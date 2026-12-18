@@ -85,10 +85,12 @@ class playground {
      *   branch_to_bundle('5.2') return '', so is_baked_in() compared '' against
      *   the real bundle string and silently returned false for every allowlist
      *   row, forever.)
-     * - BUNDLES (sandbox_config.php DEFAULT_BUNDLES, classes/local/sandbox/config.php
-     *   render(), oer-sandbox's fetch-moodle-source.sh) use the git branch-tag
-     *   spelling, MOODLE_502_STABLE, because that is the real upstream Moodle git
-     *   branch name the build script checks out.
+     * - Inside oer-sandbox, branches are keyed by the upstream git branch name,
+     *   MOODLE_502_STABLE (fetch-moodle-source.sh checks it out). Its BUNDLES
+     *   setting (sandbox_config.php DEFAULT_BUNDLES, passed through untouched by
+     *   classes/local/sandbox/config.php render()) takes "5.2" as well as
+     *   MOODLE_502_STABLE, with an optional ":tip" or ":<tag>" (oer-sandbox
+     *   scripts/common.sh); the default has been "5.3 5.2 5.0" since 2026-12-18.
      *
      * Both are legitimate; this is the one place they meet. The dotted form is
      * returned as-is, MOODLE_502_STABLE-style strings are converted to it, and

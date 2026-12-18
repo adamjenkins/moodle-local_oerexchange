@@ -3,6 +3,15 @@
 All notable changes to this project are documented in this file, in
 [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [Unreleased]
+
+### Changed
+
+- Sandbox configuration: the help for "Bundles to build" now matches oer-sandbox's
+  new BUNDLES rules. A version on its own ("5.3") builds that version's newest
+  release, ":tip" builds the branch head, and ":v5.3.1" pins a release. The
+  default is now "5.3 5.2 5.0"; MOODLE_503_STABLE still works.
+
 ## [1.2.6] - 2026-12-17
 
 ### Added
