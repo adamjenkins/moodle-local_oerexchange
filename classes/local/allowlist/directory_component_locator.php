@@ -17,12 +17,12 @@
 namespace local_oerexchange\local\allowlist;
 
 /**
- * Looks a component up in the moodle.org plugins directory.
+ * Looks a component up in the Moodle Marketplace.
  *
- * This is the one place the Moodle plugins directory is consulted. An admin
+ * This is the one place the Moodle Marketplace is consulted. An admin
  * never types a moodle.org address — they paste a ZIP URL, a GitHub
  * repository, or upload a file. But a *dependency* arrives as a bare
- * component name with no URL attached, and the plugins directory is the only
+ * component name with no URL attached, and the Moodle Marketplace is the only
  * general way to turn one into a download.
  *
  * A miss is completely normal and is not an error: a plugin published only on

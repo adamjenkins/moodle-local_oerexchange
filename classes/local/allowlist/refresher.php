@@ -42,7 +42,7 @@ final class refresher {
      *
      * @param source_resolver $resolver downloads packages
      * @param zip_inspector $inspector reads them
-     * @param component_locator $locator finds a component in the plugins directory
+     * @param component_locator $locator finds a component in the Moodle Marketplace
      * @param string[]|null $deployed branches to plan for; defaults to the
      *                                deployed sandbox set
      */

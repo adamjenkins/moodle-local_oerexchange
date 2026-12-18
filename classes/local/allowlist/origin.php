@@ -23,7 +23,7 @@ namespace local_oerexchange\local\allowlist;
  *
  * - url: the address the admin pasted. A GitHub repository resolves to its
  *   newest release again; a direct ZIP address is fetched as it is.
- * - directory: a component looked up in the moodle.org plugins directory,
+ * - directory: a component looked up in the Moodle Marketplace,
  *   which is how dependencies are found.
  * - upload: a file the admin uploaded. There is nowhere to check for a newer
  *   one, so such an entry cannot be refreshed.
@@ -36,7 +36,7 @@ final class origin {
     /** The admin pasted an address. */
     public const URL = 'url';
 
-    /** Found by component name in the moodle.org plugins directory. */
+    /** Found by component name in the Moodle Marketplace. */
     public const DIRECTORY = 'directory';
 
     /** Uploaded as a file. */

@@ -21,6 +21,10 @@ All notable changes to this project are documented in this file, in
   new BUNDLES rules. A version on its own ("5.3") builds that version's newest
   release, ":tip" builds the branch head, and ":v5.3.1" pins a release. The
   default is now "5.3 5.2 5.0"; MOODLE_503_STABLE still works.
+- The plugin allowlist calls the moodle.org plugin store by its current name,
+  "Moodle Marketplace", instead of "Moodle plugins directory": the Source column
+  and the not-published, rollover and lookup messages, in English and Japanese
+  ("Moodleマーケットプレイス", as MoodleDocs writes it).
 
 ## [1.2.6] - 2026-12-17
 

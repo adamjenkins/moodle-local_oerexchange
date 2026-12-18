@@ -183,7 +183,7 @@ if ($addbranchfor !== '' && confirm_sesskey()) {
 
 // Offering everything already on one branch on another one — the "5.3 just
 // came out" operation. Unlike add_branch above, each plugin is re-resolved
-// from the plugins directory for the target branch, then shown in the same
+// from the Moodle Marketplace for the target branch, then shown in the same
 // preview-and-confirm as a manual add. Nothing is written here.
 //
 // The lookups run in an ad hoc task (task\rollover_preview), not in this

@@ -36,7 +36,7 @@ use local_oerexchange\local\sandbox\playground;
  *   The admin has reviewed and verified that ZIP; adding 5.0 alongside 5.2
  *   should not silently swap in a different release. It needs no network.
  * - {@see rollover_plan()} re-resolves each plugin's current release from the
- *   plugins directory for the *new* branch, because "Moodle 5.3 exists now"
+ *   Moodle Marketplace for the *new* branch, because "Moodle 5.3 exists now"
  *   is exactly the moment a newer release is likely to be the compatible one.
  *   It is a network operation, run in an ad hoc task
  *   ({@see \local_oerexchange\task\rollover_preview}), and goes through the
@@ -71,9 +71,9 @@ final class branch_editor {
      * Constructor.
      *
      * Every collaborator is injectable because the rollover talks to the
-     * plugins directory and the network, which a unit test must not.
+     * Moodle Marketplace and the network, which a unit test must not.
      *
-     * @param component_locator|null $locator defaults to the plugins directory
+     * @param component_locator|null $locator defaults to the Moodle Marketplace
      * @param source_resolver|null $resolver defaults to an HTTP-backed resolver
      * @param zip_inspector|null $inspector defaults to a plain inspector
      */
@@ -233,7 +233,7 @@ final class branch_editor {
     /**
      * Plan the work of offering everything on one branch on another one.
      *
-     * Each plugin is re-resolved from the plugins directory *for the target
+     * Each plugin is re-resolved from the Moodle Marketplace *for the target
      * branch*, so a plugin that published a 5.3-compatible release since it
      * was added gets that release rather than the pinned older one. A plugin
      * the directory cannot resolve becomes an unresolved entry the admin can

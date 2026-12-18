@@ -31,7 +31,7 @@ namespace local_oerexchange\local\allowlist;
  * or may not carry a properly packaged ZIP asset, so this walks:
  *
  *   latest release -> a *.zip asset          (best: already packaged as the
- *                                             plugin directory)
+ *                                             Moodle Marketplace)
  *   latest release -> zipball_url            (source snapshot at that tag)
  *   no releases    -> default branch codeload archive
  *

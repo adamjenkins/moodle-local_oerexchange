@@ -86,7 +86,7 @@ final class subplugin_test extends \advanced_testcase {
 
     public function test_a_dependency_already_on_the_allowlist_is_not_unresolved(): void {
         // The parent (mod_vrroom) was on the allowlist, yet every plugin needing it was
-        // told it is "not published in the Moodle plugins directory".
+        // told it is "not published in the Moodle Marketplace".
         $this->resetAfterTest();
 
         $this->allowlist_row('mod', 'oerxparent', 'mod/oerxparent');
