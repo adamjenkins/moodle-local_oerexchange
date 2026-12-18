@@ -75,7 +75,8 @@ $plugin->component = 'local_oerexchange';
 // Schema change, so the serial MUST move; the release string is NOT bumped.
 // 2026121601 is the 1.2.5 release (owner, 2026-12-16: a z bump).
 // 2026121700 is the 1.2.6 release (owner, 2026-12-17: a z bump; no schema change).
-$plugin->version   = 2026121700;
+// 2026121900 is the 1.2.7 release (owner, 2026-12-19: a z bump; no schema change).
+$plugin->version   = 2026121900;
 // 2025041400 = the Moodle 5.0 branching version — matches $supported's floor.
 // Was 2024100700 (Moodle 4.5), which let a site below the tested/supported
 // range install the plugin; found on the fourth MDL Shield audit pass
@@ -85,5 +86,5 @@ $plugin->version   = 2026121700;
 // earlier off-by-one estimate of nine.
 $plugin->requires  = 2025041400;
 $plugin->supported = [500, 503];
-$plugin->release   = '1.2.6';
+$plugin->release   = '1.2.7';
 $plugin->maturity  = MATURITY_STABLE;

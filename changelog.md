@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file, in
 [Keep a Changelog](https://keepachangelog.com/) format.
 
-## [Unreleased]
+## [1.2.7] - 2026-12-19
 
 ### Added
 
